@@ -1,0 +1,31 @@
+{
+  "name": "tutorfinder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TutorFinder — Hyperlocal home-tutor discovery and connection marketplace",
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:contracts": "npm run build --workspace=@tutorfinder/contracts",
+    "build:api": "npm run build:contracts && npm run build --workspace=@tutorfinder/api",
+    "build:web": "npm run build:contracts && npm run build --workspace=@tutorfinder/web",
+    "build": "npm run build:contracts && npm run build --workspace=@tutorfinder/api && npm run build --workspace=@tutorfinder/web",
+    "test:api": "npm run test --workspace=@tutorfinder/api",
+    "test:web": "npm run test --workspace=@tutorfinder/web",
+    "test": "npm run test:api && npm run test:web",
+    "lint:api": "npm run lint --workspace=@tutorfinder/api",
+    "lint:web": "npm run lint --workspace=@tutorfinder/web",
+    "lint": "npm run lint:api && npm run lint:web",
+    "dev:api": "npm run start:dev --workspace=@tutorfinder/api",
+    "dev:web": "npm run start --workspace=@tutorfinder/web",
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "infra:logs": "docker compose logs -f"
+  }
+}
