@@ -1,0 +1,57 @@
+# TutorFinder — Netlify Frontend Deployment Configuration
+# IMPORTANT: Frontend ONLY (Angular SPA). Do NOT deploy NestJS backend here.
+# Free plan uses 300 credits/month hard cap:
+#   - Branch deploys (dev/test/uat) & deploy previews cost 0 credits.
+#   - Production deploys (release) cost 15 credits each.
+#   - Bandwidth costs 20 credits/GB.
+
+[build]
+  base = "."
+  publish = "apps/web/dist/web/browser"
+  command = "npm run build:contracts && npm run build:web"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Production branch context (release)
+[context.production]
+  command = "npm run build:contracts && npm run build --workspace=@tutorfinder/web -- --configuration production"
+
+# Branch-specific deploy contexts (DEV -> TEST -> UAT)
+[context.dev]
+  command = "npm run build:contracts && npm run build --workspace=@tutorfinder/web -- --configuration dev"
+
+[context.test]
+  command = "npm run build:contracts && npm run build --workspace=@tutorfinder/web -- --configuration test"
+
+[context.uat]
+  command = "npm run build:contracts && npm run build --workspace=@tutorfinder/web -- --configuration uat"
+
+[context.deploy-preview]
+  command = "npm run build:contracts && npm run build --workspace=@tutorfinder/web -- --configuration dev"
+
+# Angular SPA routing fallback
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Security headers
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "geolocation=(self), microphone=(), camera=()"
+
+# Long-term immutable cache for hashed JS/CSS bundles
+[[headers]]
+  for = "/*.js"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/*.css"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
