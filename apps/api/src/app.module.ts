@@ -6,7 +6,9 @@ import { validateEnvironment } from './config/env.validation';
 import { RedisModule } from './infrastructure/cache/redis.module';
 import { DatabaseModule } from './infrastructure/database/database.module';
 import { RabbitMqModule } from './infrastructure/messaging/rabbitmq.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
+import { MarketplaceModule } from './modules/marketplace.module';
 
 @Module({
   imports: [
@@ -36,6 +38,8 @@ import { HealthModule } from './modules/health/health.module';
     DatabaseModule,
     RedisModule,
     RabbitMqModule,
+    AuthModule,
+    MarketplaceModule,
     HealthModule,
   ],
 })

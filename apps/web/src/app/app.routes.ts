@@ -10,94 +10,58 @@ export const routes: Routes = [
   {
     path: 'find-tutors',
     loadComponent: () =>
-      import('./features/placeholder/page-shell.component').then(
-        (m) => m.PageShellComponent,
+      import('./features/discovery/find-tutors.component').then(
+        (m) => m.FindTutorsComponent,
       ),
-    data: {
-      title: 'Find Tutors Nearby',
-      description: 'Interactive map and list discovery arrives in Sprint 3 (FTR-005).',
-    },
   },
   {
     path: 'tutor/:id',
     loadComponent: () =>
-      import('./features/placeholder/page-shell.component').then(
-        (m) => m.PageShellComponent,
+      import('./features/discovery/tutor-profile.component').then(
+        (m) => m.TutorProfileComponent,
       ),
-    data: {
-      title: 'Tutor Profile',
-      description: 'Detailed tutor profile, fees, and enquiry workflow.',
-    },
   },
   {
     path: 'login',
     loadComponent: () =>
-      import('./features/placeholder/page-shell.component').then(
-        (m) => m.PageShellComponent,
-      ),
-    data: {
-      title: 'Sign In',
-      description: 'Authentication UI connected to /api/v1/auth in FTR-001.',
-    },
+      import('./features/auth/login.component').then((m) => m.LoginComponent),
   },
   {
     path: 'register',
     loadComponent: () =>
-      import('./features/placeholder/page-shell.component').then(
-        (m) => m.PageShellComponent,
-      ),
-    data: {
-      title: 'Create Account',
-      description: 'Parent and tutor registration UI arrives in FTR-001.',
-    },
+      import('./features/auth/register.component').then((m) => m.RegisterComponent),
   },
   {
     path: 'tutor/onboarding',
     canActivate: [authGuard],
     loadComponent: () =>
-      import('./features/placeholder/page-shell.component').then(
-        (m) => m.PageShellComponent,
+      import('./features/dashboards/tutor-onboarding.component').then(
+        (m) => m.TutorOnboardingComponent,
       ),
-    data: {
-      title: 'Tutor Onboarding',
-      description: 'Multi-step tutor profile setup arrives in Sprint 2 (FTR-002).',
-    },
   },
   {
     path: 'tutor/dashboard',
     canActivate: [authGuard],
     loadComponent: () =>
-      import('./features/placeholder/page-shell.component').then(
-        (m) => m.PageShellComponent,
+      import('./features/dashboards/tutor-dashboard.component').then(
+        (m) => m.TutorDashboardComponent,
       ),
-    data: {
-      title: 'Tutor Dashboard',
-      description: 'Manage profile status, availability, and enquiries.',
-    },
   },
   {
     path: 'parent/dashboard',
     canActivate: [authGuard],
     loadComponent: () =>
-      import('./features/placeholder/page-shell.component').then(
-        (m) => m.PageShellComponent,
+      import('./features/dashboards/parent-dashboard.component').then(
+        (m) => m.ParentDashboardComponent,
       ),
-    data: {
-      title: 'Parent Dashboard',
-      description: 'Track enquiries and saved tutors.',
-    },
   },
   {
     path: 'admin',
     canActivate: [authGuard],
     loadComponent: () =>
-      import('./features/placeholder/page-shell.component').then(
-        (m) => m.PageShellComponent,
+      import('./features/dashboards/admin-dashboard.component').then(
+        (m) => m.AdminDashboardComponent,
       ),
-    data: {
-      title: 'Admin Console',
-      description: 'Verification queue, moderation, and audit logs (Sprint 2, FTR-007).',
-    },
   },
   {
     path: '**',
