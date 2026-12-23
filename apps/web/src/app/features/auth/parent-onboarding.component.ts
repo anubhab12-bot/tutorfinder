@@ -12,17 +12,19 @@ import {
   ChildRequirement,
   TeachingArrangement,
 } from '@tutorfinder/contracts';
+import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
 import {
   INDIA_STATES,
   INDIA_STATES_CITIES,
 } from '../../core/constants/india-locations';
 import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
+import { StateBannerComponent } from '../../shared/components/state-banner.component';
 
 @Component({
   selector: 'tf-parent-onboarding',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, StateBannerComponent],
   template: `
     <section class="form-wrap">
       <div class="card form-card">
@@ -33,6 +35,10 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
             We use this to automatically suggest the best verified tutors nearby.
           </p>
         </div>
+
+        @if (errorMessage()) {
+          <tf-state-banner kind="error" title="Could not save details" [message]="errorMessage()" />
+        }
 
         <form [formGroup]="form" (ngSubmit)="submit()">
           <div class="section-box">
@@ -200,8 +206,8 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
             </label>
           </div>
 
-          <button type="submit" class="btn btn-primary full" [disabled]="form.invalid">
-            Save &amp; Suggest Matching Tutors
+          <button type="submit" class="btn btn-primary full" [disabled]="form.invalid || saving()">
+            {{ saving() ? 'Saving to database...' : 'Save & Suggest Matching Tutors' }}
           </button>
         </form>
       </div>
@@ -233,6 +239,7 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
 })
 export class ParentOnboardingComponent {
   private readonly fb = inject(FormBuilder);
+  private readonly api = inject(ApiService);
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
   readonly catalog = inject(TutorCatalogService);
@@ -243,6 +250,8 @@ export class ParentOnboardingComponent {
   readonly detectedCity = signal<string>('');
   readonly locationStatus = signal<'idle' | 'granted' | 'denied'>('idle');
   readonly coords = signal<{ lat: number; lng: number } | null>(null);
+  readonly saving = signal(false);
+  readonly errorMessage = signal('');
 
   readonly form = this.fb.nonNullable.group({
     state: [this.auth.user()?.state ?? ''],
@@ -364,7 +373,7 @@ export class ParentOnboardingComponent {
   }
 
   submit(): void {
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.saving()) return;
     const raw = this.form.getRawValue();
     const mappedChildren: ChildRequirement[] = raw.children.map((c) => ({
       name: c.name,
@@ -380,32 +389,73 @@ export class ParentOnboardingComponent {
     }));
 
     const current = this.auth.user();
-    if (current) {
-      this.auth.setSession(
-        {
-          ...current,
-          state: raw.state,
-          city: raw.city,
-          pincode: raw.pincode,
-          locality: raw.locality,
-          defaultLat: this.coords()?.lat ?? current.defaultLat ?? 22.5726,
-          defaultLng: this.coords()?.lng ?? current.defaultLng ?? 88.3639,
-          locationConsentGranted: this.locationStatus() === 'granted',
-          children: mappedChildren,
+    const defaultLat = this.coords()?.lat ?? current?.defaultLat ?? 22.5726;
+    const defaultLng = this.coords()?.lng ?? current?.defaultLng ?? 88.3639;
+    const locationConsentGranted = this.locationStatus() === 'granted';
+
+    const finish = () => {
+      if (current) {
+        this.auth.setSession(
+          {
+            ...current,
+            state: raw.state,
+            city: raw.city,
+            pincode: raw.pincode,
+            locality: raw.locality,
+            defaultLat,
+            defaultLng,
+            locationConsentGranted,
+            children: mappedChildren,
+          },
+          this.auth.accessToken() ?? 'preview-session-token',
+        );
+      }
+
+      const firstChild = mappedChildren[0];
+      this.router.navigate(['/find-tutors'], {
+        queryParams: {
+          suggested: 1,
+          subject: firstChild?.subjects[0] ?? null,
+          classLevel: firstChild?.classLevel ?? null,
+          batchSize: firstChild?.preferredBatchSize ?? null,
+          sameGenderOnly: firstChild && !firstChild.okWithCoEdBatch ? 1 : null,
         },
-        this.auth.accessToken() ?? 'preview-session-token',
-      );
+      });
+    };
+
+    const token = this.auth.accessToken();
+    if (!token || token.startsWith('preview-')) {
+      finish();
+      return;
     }
 
-    const firstChild = mappedChildren[0];
-    this.router.navigate(['/find-tutors'], {
-      queryParams: {
-        suggested: 1,
-        subject: firstChild?.subjects[0] ?? null,
-        classLevel: firstChild?.classLevel ?? null,
-        batchSize: firstChild?.preferredBatchSize ?? null,
-        sameGenderOnly: firstChild && !firstChild.okWithCoEdBatch ? 1 : null,
-      },
-    });
+    this.saving.set(true);
+    this.errorMessage.set('');
+    this.api
+      .patch('/parents/me', {
+        state: raw.state || undefined,
+        city: raw.city || undefined,
+        pincode: raw.pincode || undefined,
+        locality: raw.locality || undefined,
+        defaultLat,
+        defaultLng,
+        locationConsentGranted,
+        children: mappedChildren,
+      })
+      .subscribe({
+        next: () => {
+          this.saving.set(false);
+          finish();
+        },
+        error: (err: { error?: { message?: string | string[] } }) => {
+          this.saving.set(false);
+          const msg = err?.error?.message;
+          this.errorMessage.set(
+            Array.isArray(msg)
+              ? msg.join(', ')
+              : (msg ?? 'Could not save your details to the database. Please try again.'),
+          );
+        },
+      });
   }
 }

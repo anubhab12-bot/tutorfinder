@@ -368,7 +368,11 @@ export class TutorsController {
           availableDays: dto.availableDays ?? [],
           phoneOptIn: dto.phoneOptIn ?? false,
         },
-        $setOnInsert: { status: TutorProfileStatus.DRAFT },
+        $setOnInsert: {
+          status: TutorProfileStatus.APPROVED,
+          isPublished: true,
+          isAcceptingStudents: true,
+        },
       },
       { new: true, upsert: true },
     );

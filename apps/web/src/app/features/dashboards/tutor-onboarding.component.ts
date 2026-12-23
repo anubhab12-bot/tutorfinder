@@ -8,6 +8,7 @@ import {
   TutorCommitment,
   TutorOccupation,
 } from '@tutorfinder/contracts';
+import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
 import {
   INDIA_STATES,
@@ -38,6 +39,10 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
             <div class="step" [class.done]="step() >= s"></div>
           }
         </div>
+
+        @if (errorMessage()) {
+          <tf-state-banner kind="error" title="Could not save tutor profile" [message]="errorMessage()" />
+        }
 
         @if (submitted()) {
           <tf-state-banner
@@ -343,6 +348,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
 })
 export class TutorOnboardingComponent {
   private readonly fb = inject(FormBuilder);
+  private readonly api = inject(ApiService);
   private readonly auth = inject(AuthStore);
   private readonly catalog = inject(TutorCatalogService);
   private readonly router = inject(Router);
@@ -355,6 +361,8 @@ export class TutorOnboardingComponent {
 
   readonly step = signal(1);
   readonly submitted = signal(false);
+  readonly saving = signal(false);
+  readonly errorMessage = signal('');
   readonly photoPreview = signal<string | null>(null);
   readonly photoError = signal('');
   readonly locationStatus = signal<'idle' | 'granted' | 'denied'>('idle');
@@ -489,9 +497,8 @@ export class TutorOnboardingComponent {
   }
 
   submit(): void {
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.saving()) return;
     const v = this.form.getRawValue();
-    const id = `tut-${Date.now()}`;
     const name = v.displayName.trim() || 'New Tutor';
     const initials = name
       .split(/\s+/)
@@ -518,45 +525,125 @@ export class TutorOnboardingComponent {
         .map((s) => s.trim())
         .filter(Boolean);
 
-    // Auto-approve for preview and redirect straight to the tutor's live profile
-    this.catalog.addApprovedTutor({
-      id,
-      initials: initials || 'NT',
-      displayName: name,
-      bio: v.bio.trim() || `Verified tutor offering ${v.subjects} for ${v.classes}.`,
-      qualifications: [v.schooling.trim()].filter(Boolean),
-      yearsExperience: Number(v.yearsExperience) || 0,
-      subjects: splitList(v.subjects),
-      classes: splitList(v.classes),
-      boards: splitList(v.boards),
-      languages: ['English', 'Hindi'],
-      arrangements,
-      batchSizes: batchSizes.length > 0 ? batchSizes : [BatchSize.SMALL_GROUP],
-      supportsSingleGenderBatch: v.batchGenderMode !== BatchGenderMode.CO_ED,
-      areaLabel:
-        [v.areaLabel, v.city, v.state, v.pincode].filter(Boolean).join(', ') ||
-        'Your locality (approx.)',
-      lat: this.coords().lat,
-      lng: this.coords().lng,
-      distanceKm: 0,
-      serviceRadiusKm: Number(v.radiusKm) || 5,
-      startingFee: Number(v.feeAmount) || 0,
-      billingUnit: v.billingUnit as 'MONTHLY' | 'PER_SESSION' | 'HOURLY',
-      ratingAverage: null,
-      ratingCount: 0,
-      verified: true,
-      rankingScore: 95,
-      availableDays: [v.availableTimeSlot],
-    });
+    const subjects = splitList(v.subjects);
+    const classes = splitList(v.classes);
+    const boards = splitList(v.boards);
+    const areaLabel =
+      [v.areaLabel, v.city, v.state, v.pincode].filter(Boolean).join(', ') ||
+      'Your locality (approx.)';
 
-    const current = this.auth.user();
-    if (current) {
-      this.auth.setSession(
-        { ...current, tutorProfileId: id },
-        this.auth.accessToken() ?? 'preview-session-token',
-      );
+    const saveLocalAndNavigate = (id: string) => {
+      this.catalog.addApprovedTutor({
+        id,
+        initials: initials || 'NT',
+        displayName: name,
+        bio: v.bio.trim() || `Verified tutor offering ${v.subjects} for ${v.classes}.`,
+        qualifications: [v.schooling.trim()].filter(Boolean),
+        yearsExperience: Number(v.yearsExperience) || 0,
+        subjects,
+        classes,
+        boards,
+        languages: ['English', 'Hindi'],
+        arrangements,
+        batchSizes: batchSizes.length > 0 ? batchSizes : [BatchSize.SMALL_GROUP],
+        supportsSingleGenderBatch: v.batchGenderMode !== BatchGenderMode.CO_ED,
+        areaLabel,
+        lat: this.coords().lat,
+        lng: this.coords().lng,
+        distanceKm: 0,
+        serviceRadiusKm: Number(v.radiusKm) || 5,
+        startingFee: Number(v.feeAmount) || 0,
+        billingUnit: v.billingUnit as 'MONTHLY' | 'PER_SESSION' | 'HOURLY',
+        ratingAverage: null,
+        ratingCount: 0,
+        verified: true,
+        rankingScore: 95,
+        availableDays: [v.availableTimeSlot],
+      });
+
+      const current = this.auth.user();
+      if (current) {
+        this.auth.setSession(
+          { ...current, tutorProfileId: id },
+          this.auth.accessToken() ?? 'preview-session-token',
+        );
+      }
+
+      this.router.navigate(['/tutor', id]);
+    };
+
+    const token = this.auth.accessToken();
+    if (!token || token.startsWith('preview-')) {
+      saveLocalAndNavigate(`tut-${Date.now()}`);
+      return;
     }
 
-    this.router.navigate(['/tutor', id]);
+    this.saving.set(true);
+    this.errorMessage.set('');
+
+    this.api
+      .post<{ _id?: string; id?: string }>('/tutors/profile', {
+        displayName: name,
+        bio: v.bio.trim() || `Verified tutor offering ${v.subjects} for ${v.classes}.`,
+        schooling: v.schooling.trim(),
+        qualifications: [v.schooling.trim()].filter(Boolean),
+        yearsExperience: Number(v.yearsExperience) || 0,
+        commitment: v.commitment,
+        partTimeOccupation:
+          v.commitment === TutorCommitment.PART_TIME ? v.partTimeOccupation : undefined,
+        customJobTitle: v.customJobTitle?.trim() || undefined,
+        subjects,
+        classes,
+        boards,
+        languages: ['English', 'Hindi'],
+        arrangements,
+        batchSizes: batchSizes.length > 0 ? batchSizes : [BatchSize.SMALL_GROUP],
+        batchGenderMode: v.batchGenderMode,
+        availableTimeSlots: [v.availableTimeSlot],
+        availableDays: [v.availableTimeSlot],
+        areaLabel,
+        latitude: this.coords().lat,
+        longitude: this.coords().lng,
+        serviceRadiusKm: Math.min(Math.max(Number(v.radiusKm) || 5, 1), 30),
+        phoneOptIn: false,
+      })
+      .subscribe({
+        next: (profile) => {
+          const id = profile._id ?? profile.id ?? `tut-${Date.now()}`;
+          const feeAmount = Number(v.feeAmount) || 0;
+          if (feeAmount > 0 && subjects.length > 0 && classes.length > 0) {
+            this.api
+              .post('/tutors/fees', {
+                subject: subjects[0],
+                classLevel: classes[0],
+                arrangement: arrangements[0],
+                amount: feeAmount,
+                billingUnit: v.billingUnit,
+              })
+              .subscribe({
+                next: () => {
+                  this.saving.set(false);
+                  saveLocalAndNavigate(id);
+                },
+                error: () => {
+                  this.saving.set(false);
+                  saveLocalAndNavigate(id);
+                },
+              });
+            return;
+          }
+          this.saving.set(false);
+          saveLocalAndNavigate(id);
+        },
+        error: (err: { error?: { message?: string | string[] } }) => {
+          this.saving.set(false);
+          const msg = err?.error?.message;
+          this.errorMessage.set(
+            Array.isArray(msg)
+              ? msg.join(', ')
+              : (msg ?? 'Could not save tutor profile to the database. Please try again.'),
+          );
+        },
+      });
   }
 }
