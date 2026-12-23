@@ -1,9 +1,10 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   BatchGenderMode,
   BatchSize,
+  TeachingArrangement,
   TutorCommitment,
   TutorOccupation,
 } from '@tutorfinder/contracts';
@@ -12,6 +13,7 @@ import {
   INDIA_STATES,
   INDIA_STATES_CITIES,
 } from '../../core/constants/india-locations';
+import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
 import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-map.component';
 import { StateBannerComponent } from '../../shared/components/state-banner.component';
 
@@ -342,6 +344,8 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
 export class TutorOnboardingComponent {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthStore);
+  private readonly catalog = inject(TutorCatalogService);
+  private readonly router = inject(Router);
 
   readonly TutorCommitment = TutorCommitment;
   readonly TutorOccupation = TutorOccupation;
@@ -486,6 +490,65 @@ export class TutorOnboardingComponent {
 
   submit(): void {
     if (this.form.invalid) return;
-    this.submitted.set(true);
+    const v = this.form.getRawValue();
+    const id = `tut-${Date.now()}`;
+    const name = v.displayName.trim() || 'New Tutor';
+    const initials = name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p.charAt(0).toUpperCase())
+      .join('');
+
+    const arrangements: TeachingArrangement[] =
+      v.teachingMode === 'HOME_VISIT'
+        ? [TeachingArrangement.HOME_VISIT]
+        : v.teachingMode === 'TUTOR_LOCATION'
+          ? [TeachingArrangement.TUTOR_LOCATION]
+          : [TeachingArrangement.HOME_VISIT, TeachingArrangement.TUTOR_LOCATION];
+
+    const batchSizes: BatchSize[] = [
+      ...(v.batchSmall ? [BatchSize.SMALL_GROUP] : []),
+      ...(v.batchMedium ? [BatchSize.MEDIUM_GROUP] : []),
+      ...(v.batchLarge ? [BatchSize.LARGE_GROUP] : []),
+    ];
+
+    const splitList = (raw: string) =>
+      raw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+    // Auto-approve for preview and redirect straight to the tutor's live profile
+    this.catalog.addApprovedTutor({
+      id,
+      initials: initials || 'NT',
+      displayName: name,
+      bio: v.bio.trim() || `Verified tutor offering ${v.subjects} for ${v.classes}.`,
+      qualifications: [v.schooling.trim()].filter(Boolean),
+      yearsExperience: Number(v.yearsExperience) || 0,
+      subjects: splitList(v.subjects),
+      classes: splitList(v.classes),
+      boards: splitList(v.boards),
+      languages: ['English', 'Hindi'],
+      arrangements,
+      batchSizes: batchSizes.length > 0 ? batchSizes : [BatchSize.SMALL_GROUP],
+      supportsSingleGenderBatch: v.batchGenderMode !== BatchGenderMode.CO_ED,
+      areaLabel:
+        [v.areaLabel, v.city, v.state, v.pincode].filter(Boolean).join(', ') ||
+        'Your locality (approx.)',
+      lat: this.coords().lat,
+      lng: this.coords().lng,
+      distanceKm: 0,
+      serviceRadiusKm: Number(v.radiusKm) || 5,
+      startingFee: Number(v.feeAmount) || 0,
+      billingUnit: v.billingUnit as 'MONTHLY' | 'PER_SESSION' | 'HOURLY',
+      ratingAverage: null,
+      ratingCount: 0,
+      verified: true,
+      rankingScore: 95,
+      availableDays: [v.availableTimeSlot],
+    });
+
+    this.router.navigate(['/tutor', id]);
   }
 }
