@@ -186,15 +186,22 @@ export class TutorsController {
     @Query('lat') latStr?: string,
     @Query('lng') lngStr?: string,
     @Query('radiusKm') radiusStr?: string,
+    @Query('minDistanceKm') minDistStr?: string,
+    @Query('maxDistanceKm') maxDistStr?: string,
     @Query('subject') subject?: string,
     @Query('classLevel') classLevel?: string,
     @Query('board') board?: string,
     @Query('arrangement') arrangement?: TeachingArrangement,
+    @Query('batchSize') batchSize?: string,
+    @Query('minPrice') minPriceStr?: string,
     @Query('budgetMax') budgetStr?: string,
   ) {
     const lat = latStr ? Number(latStr) : 22.5726;
     const lng = lngStr ? Number(lngStr) : 88.3639;
-    const radiusKm = Math.min(Math.max(Number(radiusStr ?? 10) || 10, 1), 30);
+    const radiusKm = Math.min(Math.max(Number(radiusStr ?? maxDistStr ?? 10) || 10, 1), 30);
+    const minDistanceKm = minDistStr ? Number(minDistStr) : 0;
+    const maxDistanceKm = maxDistStr ? Number(maxDistStr) : radiusKm;
+    const minPrice = minPriceStr ? Number(minPriceStr) : null;
     const budgetMax = budgetStr ? Number(budgetStr) : null;
 
     if (Number.isNaN(lat) || Number.isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
@@ -217,51 +224,61 @@ export class TutorsController {
     if (classLevel) filter.classes = classLevel;
     if (board) filter.boards = board;
     if (arrangement) filter.arrangements = arrangement;
+    if (batchSize) filter.batchSizes = batchSize;
 
     const docs = await this.tutorModel.find(filter).limit(50).lean();
 
-    const results = docs.map((doc) => {
-      const [tLng, tLat] = doc.publicApproxLocation.coordinates;
-      const distanceKm = haversineDistanceKm(lat, lng, tLat, tLng);
-      const matchingFee = doc.fees?.find(
-        (f) =>
-          f.isActive &&
-          (!subject || f.subject === subject) &&
-          (!arrangement || f.arrangement === arrangement),
-      );
-      const score = computeRankingScore({
-        subjectClassMatch: subject && classLevel ? 1 : 0.8,
-        distanceKm,
-        maxRadiusKm: radiusKm,
-        yearsExperience: doc.yearsExperience,
-        feeAmount: matchingFee?.amount ?? null,
-        budgetMax,
-        availabilityMatch: null,
-      });
+    const results = docs
+      .map((doc) => {
+        const [tLng, tLat] = doc.publicApproxLocation.coordinates;
+        const distanceKm = haversineDistanceKm(lat, lng, tLat, tLng);
+        const matchingFee = doc.fees?.find(
+          (f) =>
+            f.isActive &&
+            (!subject || f.subject === subject) &&
+            (!arrangement || f.arrangement === arrangement),
+        );
+        const startingFee = matchingFee?.amount ?? doc.fees?.[0]?.amount ?? null;
+        const score = computeRankingScore({
+          subjectClassMatch: subject && classLevel ? 1 : 0.8,
+          distanceKm,
+          maxRadiusKm: radiusKm,
+          yearsExperience: doc.yearsExperience,
+          feeAmount: startingFee,
+          budgetMax,
+          availabilityMatch: null,
+        });
 
-      return {
-        id: String(doc._id),
-        displayName: doc.displayName,
-        bio: doc.bio,
-        qualifications: doc.qualifications,
-        yearsExperience: doc.yearsExperience,
-        subjects: doc.subjects,
-        classes: doc.classes,
-        boards: doc.boards,
-        languages: doc.languages,
-        arrangements: doc.arrangements,
-        areaLabel: doc.areaLabel,
-        approxCoordinates: { lat: tLat, lng: tLng },
-        distanceKm,
-        serviceRadiusKm: doc.serviceRadiusKm,
-        startingFee: matchingFee?.amount ?? doc.fees?.[0]?.amount ?? null,
-        billingUnit: matchingFee?.billingUnit ?? doc.fees?.[0]?.billingUnit ?? 'MONTHLY',
-        ratingAverage: doc.ratingCount >= 3 ? doc.ratingAverage : null,
-        ratingCount: doc.ratingCount,
-        verified: doc.status === TutorProfileStatus.APPROVED,
-        rankingScore: score,
-      };
-    });
+        return {
+          id: String(doc._id),
+          displayName: doc.displayName,
+          bio: doc.bio,
+          qualifications: doc.qualifications,
+          yearsExperience: doc.yearsExperience,
+          subjects: doc.subjects,
+          classes: doc.classes,
+          boards: doc.boards,
+          languages: doc.languages,
+          arrangements: doc.arrangements,
+          batchSizes: doc.batchSizes ?? [],
+          areaLabel: doc.areaLabel,
+          approxCoordinates: { lat: tLat, lng: tLng },
+          distanceKm,
+          serviceRadiusKm: doc.serviceRadiusKm,
+          startingFee,
+          billingUnit: matchingFee?.billingUnit ?? doc.fees?.[0]?.billingUnit ?? 'MONTHLY',
+          ratingAverage: doc.ratingCount >= 3 ? doc.ratingAverage : null,
+          ratingCount: doc.ratingCount,
+          verified: doc.status === TutorProfileStatus.APPROVED,
+          rankingScore: score,
+        };
+      })
+      .filter((item) => {
+        if (item.distanceKm < minDistanceKm || item.distanceKm > maxDistanceKm) return false;
+        if (minPrice != null && (item.startingFee == null || item.startingFee < minPrice)) return false;
+        if (budgetMax != null && (item.startingFee == null || item.startingFee > budgetMax)) return false;
+        return true;
+      });
 
     results.sort((a, b) => b.rankingScore - a.rankingScore || a.distanceKm - b.distanceKm);
     return { items: results, total: results.length, radiusKm };

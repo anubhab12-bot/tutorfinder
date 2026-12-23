@@ -1,11 +1,18 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { UserRole } from '@tutorfinder/contracts';
+import { ChildRequirement, UserRole } from '@tutorfinder/contracts';
 
 export interface AuthUser {
   id: string;
   fullName: string;
-  email: string;
+  email?: string;
+  phone?: string;
   role: UserRole;
+  authProvider?: 'LOCAL' | 'GOOGLE' | 'MOBILE_OTP';
+  locality?: string;
+  defaultLat?: number | null;
+  defaultLng?: number | null;
+  locationConsentGranted?: boolean;
+  children?: ChildRequirement[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -27,6 +34,21 @@ export class AuthStore {
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.setItem('tf_user', JSON.stringify(user));
       sessionStorage.setItem('tf_access_token', token);
+    }
+  }
+
+  updateUserLocation(lat: number, lng: number): void {
+    const current = this._user();
+    if (!current) return;
+    const updated: AuthUser = {
+      ...current,
+      defaultLat: lat,
+      defaultLng: lng,
+      locationConsentGranted: true,
+    };
+    this._user.set(updated);
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem('tf_user', JSON.stringify(updated));
     }
   }
 

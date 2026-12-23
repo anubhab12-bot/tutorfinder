@@ -10,6 +10,12 @@ export enum TeachingArrangement {
   TUTOR_LOCATION = 'TUTOR_LOCATION',
 }
 
+export enum BatchSize {
+  SMALL_GROUP = 'SMALL_GROUP',
+  MEDIUM_GROUP = 'MEDIUM_GROUP',
+  LARGE_GROUP = 'LARGE_GROUP',
+}
+
 export enum TutorProfileStatus {
   DRAFT = 'DRAFT',
   PENDING_VERIFICATION = 'PENDING_VERIFICATION',
@@ -28,6 +34,30 @@ export enum EnquiryStatus {
   CANCELLED = 'CANCELLED',
   EXPIRED = 'EXPIRED',
 }
+
+export interface ChildRequirement {
+  name: string;
+  age?: number;
+  classLevel: string;
+  board: string;
+  subjects: string[];
+  preferredBatchSize: BatchSize;
+  preferredArrangement: TeachingArrangement;
+}
+
+export interface DistanceBand {
+  label: string;
+  minKm: number;
+  maxKm: number | null;
+}
+
+export const DISTANCE_BANDS: DistanceBand[] = [
+  { label: '< 2 km', minKm: 0, maxKm: 2 },
+  { label: '2–4 km', minKm: 2, maxKm: 4 },
+  { label: '4–6 km', minKm: 4, maxKm: 6 },
+  { label: '6–10 km', minKm: 6, maxKm: 10 },
+  { label: '10+ km', minKm: 10, maxKm: null },
+];
 
 export interface ApiErrorEnvelope {
   success: false;

@@ -9,7 +9,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { LoginDto, RefreshTokenDto, RegisterDto } from './auth.dto';
+import {
+  GoogleAuthDto,
+  LoginDto,
+  RefreshTokenDto,
+  RegisterDto,
+  RequestOtpDto,
+  VerifyOtpDto,
+} from './auth.dto';
 import { AuthenticatedRequest, JwtAuthGuard } from './auth.guards';
 import { AuthService } from './auth.service';
 
@@ -19,16 +26,37 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
-  @ApiOperation({ summary: 'Register a new parent or tutor account' })
+  @ApiOperation({ summary: 'Register parent (with children details) or tutor account' })
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Authenticate and receive access + rotating refresh tokens' })
+  @ApiOperation({ summary: 'Authenticate with email & password' })
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
+  }
+
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Sign in / sign up using verified Google ID token' })
+  googleAuth(@Body() dto: GoogleAuthDto) {
+    return this.authService.googleAuth(dto);
+  }
+
+  @Post('mobile/request-otp')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request a hashed, expiring 6-digit OTP for mobile login' })
+  requestOtp(@Body() dto: RequestOtpDto) {
+    return this.authService.requestMobileOtp(dto);
+  }
+
+  @Post('mobile/verify-otp')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify mobile OTP and issue access + refresh tokens' })
+  verifyOtp(@Body() dto: VerifyOtpDto) {
+    return this.authService.verifyMobileOtp(dto);
   }
 
   @Post('refresh')
