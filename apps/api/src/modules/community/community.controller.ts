@@ -25,6 +25,8 @@ import { AuthenticatedRequest, JwtAuthGuard } from '../auth/auth.guards';
 import {
   CommunityDocument,
   CommunityEntity,
+  CommunityMessageDocument,
+  CommunityMessageEntity,
   CommunityPostDocument,
   CommunityPostEntity,
 } from './community.schema';
@@ -69,6 +71,13 @@ class CreatePostDto {
   postType?: 'REFERRAL' | 'DISCUSSION' | 'QUESTION' | 'FEEDBACK';
 }
 
+class SendMessageDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  text!: string;
+}
+
 @ApiTags('Community')
 @Controller('community')
 export class CommunityController {
@@ -77,7 +86,15 @@ export class CommunityController {
     private readonly communityModel: Model<CommunityDocument>,
     @InjectModel(CommunityPostEntity.name)
     private readonly postModel: Model<CommunityPostDocument>,
+    @InjectModel(CommunityMessageEntity.name)
+    private readonly messageModel: Model<CommunityMessageDocument>,
   ) {}
+
+  @Get('posts/all')
+  @ApiOperation({ summary: 'List latest posts across all public communities' })
+  listAllPosts() {
+    return this.postModel.find().sort({ createdAt: -1 }).limit(100).lean();
+  }
 
   @Get()
   @ApiOperation({ summary: 'List guardian communities with optional category filter' })
@@ -162,6 +179,35 @@ export class CommunityController {
       authorName: req.user!.email ? req.user!.email.split('@')[0] : 'Guardian',
       body: dto.body.trim(),
       postType: dto.postType ?? 'DISCUSSION',
+    });
+  }
+
+  @Get(':id/messages')
+  @ApiOperation({ summary: 'List group chat messages in a community' })
+  listMessages(@Param('id') id: string) {
+    return this.messageModel
+      .find({ communityId: id })
+      .sort({ createdAt: 1 })
+      .limit(200)
+      .lean();
+  }
+
+  @Post(':id/messages')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Send a group chat message in a community' })
+  async sendMessage(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() dto: SendMessageDto,
+  ) {
+    const community = await this.communityModel.findById(id).lean();
+    if (!community) throw new NotFoundException('Community not found.');
+    return this.messageModel.create({
+      communityId: id,
+      senderUserId: req.user!.sub,
+      senderName: req.user!.email ? req.user!.email.split('@')[0] : 'Guardian',
+      text: dto.text.trim(),
     });
   }
 }

@@ -4,6 +4,8 @@ import { AdminController } from './admin/admin.controller';
 import { CommunityController } from './community/community.controller';
 import {
   CommunityEntity,
+  CommunityMessageEntity,
+  CommunityMessageSchema,
   CommunityPostEntity,
   CommunityPostSchema,
   CommunitySchema,
@@ -32,6 +34,7 @@ import { TutorsController } from './tutors/tutors.controller';
       { name: OutboxEventEntity.name, schema: OutboxEventSchema },
       { name: CommunityEntity.name, schema: CommunitySchema },
       { name: CommunityPostEntity.name, schema: CommunityPostSchema },
+      { name: CommunityMessageEntity.name, schema: CommunityMessageSchema },
     ]),
   ],
   controllers: [
