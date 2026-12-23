@@ -125,17 +125,27 @@ export class RegisterComponent {
 
   googleSignup(): void {
     const role = this.form.controls.role.value;
-    this.auth.setSession(
-      {
-        id: 'google-new-user',
-        fullName: 'Google User',
-        email: 'parent.google@example.com',
-        role,
-        authProvider: 'GOOGLE',
-        children: [],
-      },
-      'preview-google-session',
-    );
+    const saved = this.auth.findSavedProfile(role, {
+      email: 'parent.google@example.com',
+      authProvider: 'GOOGLE',
+    });
+    const user = saved ?? {
+      id: 'google-new-user',
+      fullName: 'Google User',
+      email: 'parent.google@example.com',
+      role,
+      authProvider: 'GOOGLE' as const,
+      children: [],
+    };
+    this.auth.setSession(user, 'preview-google-session');
+    if (role === UserRole.TUTOR && user.tutorProfileId) {
+      this.router.navigate(['/tutor', user.tutorProfileId]);
+      return;
+    }
+    if (role === UserRole.PARENT && user.children && user.children.length > 0) {
+      this.router.navigate(['/find-tutors'], { queryParams: { suggested: 1 } });
+      return;
+    }
     this.router.navigateByUrl(
       role === UserRole.TUTOR ? '/tutor/onboarding' : '/parent/onboarding',
     );
@@ -144,21 +154,32 @@ export class RegisterComponent {
   submit(): void {
     if (this.form.invalid) return;
     const raw = this.form.getRawValue();
+    const saved = this.auth.findSavedProfile(raw.role, {
+      email: raw.email,
+      phone: raw.phone || undefined,
+      authProvider: 'LOCAL',
+    });
+    const user = {
+      ...saved,
+      id: saved?.id ?? 'registered-user',
+      fullName: raw.fullName,
+      email: raw.email,
+      phone: raw.phone || saved?.phone || undefined,
+      pincode: raw.pincode || saved?.pincode || undefined,
+      role: raw.role,
+      authProvider: 'LOCAL' as const,
+      children: saved?.children ?? [],
+    };
+    this.auth.setSession(user, 'preview-session-token');
 
-    this.auth.setSession(
-      {
-        id: 'registered-user',
-        fullName: raw.fullName,
-        email: raw.email,
-        phone: raw.phone || undefined,
-        pincode: raw.pincode || undefined,
-        role: raw.role,
-        authProvider: 'LOCAL',
-        children: [],
-      },
-      'preview-session-token',
-    );
-
+    if (raw.role === UserRole.TUTOR && user.tutorProfileId) {
+      this.router.navigate(['/tutor', user.tutorProfileId]);
+      return;
+    }
+    if (raw.role === UserRole.PARENT && user.children.length > 0) {
+      this.router.navigate(['/find-tutors'], { queryParams: { suggested: 1 } });
+      return;
+    }
     this.router.navigateByUrl(
       raw.role === UserRole.TUTOR ? '/tutor/onboarding' : '/parent/onboarding',
     );
