@@ -33,6 +33,24 @@ export type CommunityDocument = CommunityEntity & Document;
 export const CommunitySchema = SchemaFactory.createForClass(CommunityEntity);
 CommunitySchema.index({ category: 1, createdAt: -1 });
 
+@Schema({ _id: false })
+export class CommunityCommentEntity {
+  @Prop({ required: true })
+  id!: string;
+
+  @Prop({ required: true })
+  authorUserId!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 120 })
+  authorName!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 800 })
+  body!: string;
+
+  @Prop({ default: () => new Date() })
+  createdAt!: Date;
+}
+
 @Schema({ collection: 'community_posts', timestamps: true })
 export class CommunityPostEntity {
   @Prop({ required: true, index: true })
@@ -52,6 +70,18 @@ export class CommunityPostEntity {
     default: 'DISCUSSION',
   })
   postType!: 'REFERRAL' | 'DISCUSSION' | 'QUESTION' | 'FEEDBACK';
+
+  @Prop({ type: [String], default: [] })
+  upvotedBy!: string[];
+
+  @Prop({ type: [String], default: [] })
+  downvotedBy!: string[];
+
+  @Prop({ default: 0, index: true })
+  score!: number;
+
+  @Prop({ type: [CommunityCommentEntity], default: [] })
+  comments!: CommunityCommentEntity[];
 
   @Prop({ default: 0 })
   reportCount!: number;
