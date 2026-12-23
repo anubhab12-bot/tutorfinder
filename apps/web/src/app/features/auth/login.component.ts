@@ -135,10 +135,11 @@ export class LoginComponent {
         email: 'parent.google@example.com',
         role: UserRole.PARENT,
         authProvider: 'GOOGLE',
+        children: [],
       },
       'preview-google-session',
     );
-    this.router.navigateByUrl('/find-tutors');
+    this.router.navigateByUrl('/parent/onboarding');
   }
 
   sendOtp(): void {
@@ -162,10 +163,11 @@ export class LoginComponent {
         phone,
         role: UserRole.PARENT,
         authProvider: 'MOBILE_OTP',
+        children: [],
       },
       'preview-otp-session',
     );
-    this.router.navigateByUrl('/find-tutors');
+    this.router.navigateByUrl('/parent/onboarding');
   }
 
   submitEmail(): void {
@@ -178,6 +180,7 @@ export class LoginComponent {
         email,
         role,
         authProvider: 'LOCAL',
+        children: [],
       },
       'preview-session-token',
     );
@@ -187,7 +190,7 @@ export class LoginComponent {
         ? '/admin'
         : role === UserRole.TUTOR
           ? '/tutor/dashboard'
-          : '/find-tutors';
+          : '/parent/onboarding';
     this.router.navigateByUrl(target);
   }
 }
