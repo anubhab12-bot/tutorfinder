@@ -1,5 +1,36 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { BatchSize, TeachingArrangement } from '@tutorfinder/contracts';
+import { ApiService } from './api.service';
+
+interface NearbyTutorApiItem {
+  id: string;
+  displayName: string;
+  bio: string;
+  qualifications: string[];
+  yearsExperience: number;
+  subjects: string[];
+  classes: string[];
+  boards: string[];
+  languages: string[];
+  arrangements: TeachingArrangement[];
+  batchSizes?: BatchSize[];
+  areaLabel: string;
+  approxCoordinates: { lat: number; lng: number };
+  distanceKm: number;
+  serviceRadiusKm: number;
+  startingFee: number | null;
+  billingUnit: 'MONTHLY' | 'PER_SESSION' | 'HOURLY';
+  ratingAverage: number | null;
+  ratingCount: number;
+  verified: boolean;
+  rankingScore: number;
+}
+
+interface NearbyTutorsApiResponse {
+  items: NearbyTutorApiItem[];
+  total: number;
+  radiusKm: number;
+}
 
 export interface TutorCard {
   id: string;
@@ -209,27 +240,17 @@ const TUTOR_SEEDS: TutorSeed[] = [
 
 @Injectable({ providedIn: 'root' })
 export class TutorCatalogService {
+  private readonly api = inject(ApiService);
+
   readonly centerCoords = signal<{ lat: number; lng: number }>({
     lat: 22.5726,
     lng: 88.3639,
   });
 
-  readonly tutors = signal<TutorCard[]>(this.mergeCustomTutors(this.buildAround(22.5726, 88.3639)));
-  readonly favourites = signal<string[]>(['tut-101']);
-  readonly enquiries = signal<EnquiryRecord[]>([
-    {
-      id: 'enq-501',
-      tutorId: 'tut-101',
-      tutorName: 'Ananya Roy',
-      subject: 'Mathematics',
-      classLevel: 'Class 10',
-      arrangement: TeachingArrangement.HOME_VISIT,
-      message: 'Looking for 3 classes/week for CBSE Class 10 board preparation.',
-      quotedFee: 4500,
-      status: 'ACCEPTED',
-      createdAt: '2026-12-20',
-    },
-  ]);
+  readonly tutors = signal<TutorCard[]>(this.loadCustomTutors());
+  readonly loading = signal<boolean>(false);
+  readonly favourites = signal<string[]>([]);
+  readonly enquiries = signal<EnquiryRecord[]>([]);
 
   readonly subjects = [
     'Mathematics',
@@ -238,6 +259,8 @@ export class TutorCatalogService {
     'Biology',
     'English',
     'Computer Science',
+    'Accountancy',
+    'Economics',
   ];
   readonly classes = [
     'Class 1-5',
@@ -255,9 +278,70 @@ export class TutorCatalogService {
     { value: BatchSize.LARGE_GROUP, label: 'Large group batches' },
   ];
 
+  constructor() {
+    this.loadNearbyFromApi(this.centerCoords().lat, this.centerCoords().lng, 30);
+  }
+
   setSearchCenter(lat: number, lng: number): void {
     this.centerCoords.set({ lat, lng });
-    this.tutors.set(this.mergeCustomTutors(this.buildAround(lat, lng)));
+    this.loadNearbyFromApi(lat, lng, 30);
+  }
+
+  loadNearbyFromApi(lat: number, lng: number, radiusKm = 30): void {
+    this.loading.set(true);
+    this.api
+      .get<NearbyTutorsApiResponse>(
+        `/tutors/nearby?lat=${lat}&lng=${lng}&radiusKm=${radiusKm}`,
+      )
+      .subscribe({
+        next: (res) => {
+          this.loading.set(false);
+          const live: TutorCard[] = (res.items ?? []).map((item) => {
+            const initials = item.displayName
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((p) => p.charAt(0).toUpperCase())
+              .join('');
+            return {
+              id: item.id,
+              initials: initials || 'TF',
+              displayName: item.displayName,
+              bio: item.bio,
+              qualifications: item.qualifications ?? [],
+              yearsExperience: item.yearsExperience ?? 0,
+              subjects: item.subjects ?? [],
+              classes: item.classes ?? [],
+              boards: item.boards ?? [],
+              languages: item.languages ?? ['English'],
+              arrangements: item.arrangements ?? [TeachingArrangement.HOME_VISIT],
+              batchSizes: item.batchSizes ?? [BatchSize.SMALL_GROUP],
+              supportsSingleGenderBatch: false,
+              areaLabel: item.areaLabel,
+              lat: item.approxCoordinates.lat,
+              lng: item.approxCoordinates.lng,
+              distanceKm: item.distanceKm,
+              serviceRadiusKm: item.serviceRadiusKm,
+              startingFee: item.startingFee ?? 0,
+              billingUnit: item.billingUnit ?? 'MONTHLY',
+              ratingAverage: item.ratingAverage,
+              ratingCount: item.ratingCount ?? 0,
+              verified: item.verified,
+              rankingScore: item.rankingScore ?? 0,
+              availableDays: [],
+            };
+          });
+          // Live MongoDB results only — merge any just-submitted profile not yet returned by radius
+          const ids = new Set(live.map((t) => t.id));
+          const pendingLocal = this.loadCustomTutors().filter(
+            (t) => !ids.has(t.id) && !t.id.startsWith('tut-1'),
+          );
+          this.tutors.set([...pendingLocal, ...live]);
+        },
+        error: () => {
+          this.loading.set(false);
+          this.tutors.set(this.loadCustomTutors().filter((t) => !t.id.startsWith('tut-1')));
+        },
+      });
   }
 
   private loadCustomTutors(): TutorCard[] {
@@ -268,27 +352,6 @@ export class TutorCatalogService {
     } catch {
       return [];
     }
-  }
-
-  private mergeCustomTutors(base: TutorCard[]): TutorCard[] {
-    const custom = this.loadCustomTutors();
-    const ids = new Set(custom.map((t) => t.id));
-    return [...custom, ...base.filter((t) => !ids.has(t.id))];
-  }
-
-  private buildAround(centerLat: number, centerLng: number): TutorCard[] {
-    return TUTOR_SEEDS.map(({ dLat, dLng, ...seed }) => {
-      const lat = Number((centerLat + dLat).toFixed(5));
-      const lng = Number((centerLng + dLng).toFixed(5));
-      const distanceKm = this.haversineKm(centerLat, centerLng, lat, lng);
-      return {
-        ...seed,
-        lat,
-        lng,
-        distanceKm,
-        areaLabel: `${distanceKm} km from selected point (approx.)`,
-      };
-    });
   }
 
   getById(id: string): TutorCard | undefined {
