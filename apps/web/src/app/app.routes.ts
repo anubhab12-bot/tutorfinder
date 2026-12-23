@@ -22,6 +22,13 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'community/:id',
+    loadComponent: () =>
+      import('./features/community/community.component').then(
+        (m) => m.CommunityComponent,
+      ),
+  },
+  {
     path: 'login',
     loadComponent: () =>
       import('./features/auth/login.component').then((m) => m.LoginComponent),
