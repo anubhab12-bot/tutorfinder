@@ -13,6 +13,10 @@ import {
   TeachingArrangement,
 } from '@tutorfinder/contracts';
 import { AuthStore } from '../../core/services/auth.store';
+import {
+  INDIA_STATES,
+  INDIA_STATES_CITIES,
+} from '../../core/constants/india-locations';
 import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
 
 @Component({
@@ -47,12 +51,42 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
                 Grant permission to discover tutors closest to you by default.
               }
             </p>
+            <div class="three-col">
+              <label>
+                <span>State</span>
+                <select formControlName="state" class="field">
+                  <option value="">Select state</option>
+                  @for (s of states; track s) {
+                    <option [value]="s">{{ s }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span>City</span>
+                <select formControlName="city" class="field">
+                  <option value="">Select city</option>
+                  @for (c of cityOptions(); track c) {
+                    <option [value]="c">{{ c }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                <span>Pincode</span>
+                <input
+                  formControlName="pincode"
+                  maxlength="6"
+                  inputmode="numeric"
+                  class="field"
+                  placeholder="6-digit pincode"
+                />
+              </label>
+            </div>
             <label>
               <span>Locality / Area</span>
               <input
                 formControlName="locality"
                 class="field"
-                placeholder="e.g. Salt Lake Sector II, Kolkata"
+                placeholder="Detected automatically or enter your locality"
               />
             </label>
           </div>
@@ -181,6 +215,7 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
     h2 { font-size: 16px; }
     form { display: grid; gap: 16px; }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
     label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; }
     .field { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--white); color: var(--ink); }
     .section-box { border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: var(--bg); display: grid; gap: 12px; }
@@ -193,7 +228,7 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
     .small { font-size: 12px; margin: 0; }
     .full { width: 100%; }
     .muted { color: var(--muted); }
-    @media (max-width: 640px) { .two-col { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .two-col, .three-col { grid-template-columns: 1fr; } }
   `,
 })
 export class ParentOnboardingComponent {
@@ -204,14 +239,29 @@ export class ParentOnboardingComponent {
 
   readonly TeachingArrangement = TeachingArrangement;
   readonly ChildGender = ChildGender;
+  readonly states = INDIA_STATES;
+  readonly detectedCity = signal<string>('');
   readonly locationStatus = signal<'idle' | 'granted' | 'denied'>('idle');
   readonly coords = signal<{ lat: number; lng: number } | null>(null);
 
   readonly form = this.fb.nonNullable.group({
+    state: [this.auth.user()?.state ?? ''],
+    city: [this.auth.user()?.city ?? ''],
+    pincode: [this.auth.user()?.pincode ?? '', [Validators.pattern(/^\d{6}$/)]],
     locality: [this.auth.user()?.locality ?? ''],
     parentalConsentAccepted: [true],
     children: this.fb.array([this.createChildGroup()]),
   });
+
+  cityOptions(): string[] {
+    const selectedState = this.form.controls.state.value;
+    const base = INDIA_STATES_CITIES[selectedState] ?? [];
+    const extra = this.detectedCity();
+    if (extra && !base.includes(extra)) {
+      return [extra, ...base];
+    }
+    return base;
+  }
 
   get children(): FormArray {
     return this.form.controls.children;
@@ -268,13 +318,26 @@ export class ParentOnboardingComponent {
                 neighbourhood?: string;
                 city?: string;
                 town?: string;
+                village?: string;
                 state?: string;
+                postcode?: string;
               };
             };
             const a = data.address;
+            const cityVal = a?.city ?? a?.town ?? a?.village ?? '';
+            if (a?.state) {
+              this.form.controls.state.setValue(a.state);
+            }
+            if (cityVal) {
+              this.detectedCity.set(cityVal);
+              this.form.controls.city.setValue(cityVal);
+            }
+            if (a?.postcode) {
+              this.form.controls.pincode.setValue(a.postcode.replace(/\D/g, '').slice(0, 6));
+            }
             const shortLabel = [
               a?.neighbourhood ?? a?.suburb,
-              a?.city ?? a?.town,
+              cityVal,
               a?.state,
             ]
               .filter(Boolean)
@@ -317,6 +380,9 @@ export class ParentOnboardingComponent {
       this.auth.setSession(
         {
           ...current,
+          state: raw.state,
+          city: raw.city,
+          pincode: raw.pincode,
           locality: raw.locality,
           defaultLat: this.coords()?.lat ?? current.defaultLat ?? 22.5726,
           defaultLng: this.coords()?.lng ?? current.defaultLng ?? 88.3639,

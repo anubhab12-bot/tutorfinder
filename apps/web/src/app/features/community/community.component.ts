@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CommunityCategory } from '@tutorfinder/contracts';
 import { AuthStore } from '../../core/services/auth.store';
 import { CommunityChatService } from '../../core/services/community-chat.service';
+import { CommunityStore } from '../../core/services/community.store';
 
 interface CommunityItem {
   id: string;
@@ -384,6 +385,7 @@ export class CommunityComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly chat = inject(CommunityChatService);
+  readonly store = inject(CommunityStore);
 
   readonly routeCommunityId = signal<string | null>(null);
   readonly showCreate = signal(false);
@@ -399,9 +401,7 @@ export class CommunityComponent implements OnInit, OnDestroy {
     effect(() => {
       const msg = this.chat.incomingMessage();
       if (!msg) return;
-      this.messages.update((list) =>
-        list.some((m) => m.id === msg.id) ? list : [...list, msg],
-      );
+      this.store.addMessage(msg);
     });
   }
 
@@ -527,7 +527,7 @@ export class CommunityComponent implements OnInit, OnDestroy {
 
   readonly filteredCommunities = computed(() => {
     const q = this.searchQuery().trim().toLowerCase();
-    return this.communities().filter((g) => {
+    return this.store.communities().filter((g) => {
       if (this.categoryFilter() && g.category !== this.categoryFilter()) return false;
       if (!q) return true;
       return (
@@ -539,12 +539,12 @@ export class CommunityComponent implements OnInit, OnDestroy {
   });
 
   readonly activeCommunity = computed(() =>
-    this.communities().find((c) => c.id === this.routeCommunityId()) ?? null,
+    this.store.communities().find((c) => c.id === this.routeCommunityId()) ?? null,
   );
 
   readonly displayedPosts = computed(() => {
     const id = this.routeCommunityId();
-    const base = this.posts().filter((p) => p.communityId === id);
+    const base = this.store.posts().filter((p) => p.communityId === id);
     const sort = this.postSort();
     return [...base].sort((a, b) => {
       if (sort === 'new') return b.createdAt.localeCompare(a.createdAt);
@@ -554,7 +554,7 @@ export class CommunityComponent implements OnInit, OnDestroy {
   });
 
   readonly activeMessages = computed(() =>
-    this.messages().filter((m) => m.communityId === this.routeCommunityId()),
+    this.store.messages().filter((m) => m.communityId === this.routeCommunityId()),
   );
 
   categoryLabel(cat: CommunityCategory): string {
@@ -562,23 +562,11 @@ export class CommunityComponent implements OnInit, OnDestroy {
   }
 
   toggleJoin(id: string): void {
-    this.communities.update((list) =>
-      list.map((g) =>
-        g.id === id
-          ? { ...g, joined: !g.joined, memberCount: g.memberCount + (g.joined ? -1 : 1) }
-          : g,
-      ),
-    );
+    this.store.toggleJoin(id);
   }
 
   vote(postId: string, dir: 1 | -1): void {
-    this.posts.update((list) =>
-      list.map((p) => {
-        if (p.id !== postId) return p;
-        const nextVote: -1 | 0 | 1 = p.userVote === dir ? 0 : dir;
-        return { ...p, userVote: nextVote, score: p.score + (nextVote - p.userVote) };
-      }),
-    );
+    this.store.votePost(postId, dir);
   }
 
   toggleComments(postId: string): void {
@@ -589,24 +577,12 @@ export class CommunityComponent implements OnInit, OnDestroy {
   addComment(postId: string): void {
     const body = this.commentDraft.trim();
     if (!body) return;
-    this.posts.update((list) =>
-      list.map((p) =>
-        p.id !== postId
-          ? p
-          : {
-              ...p,
-              comments: [
-                ...p.comments,
-                {
-                  id: `c-${Date.now()}`,
-                  authorName: this.auth.user()?.fullName || 'You',
-                  body,
-                  createdAt: new Date().toISOString().slice(0, 10),
-                },
-              ],
-            },
-      ),
-    );
+    this.store.addComment(postId, {
+      id: `c-${Date.now()}`,
+      authorName: this.auth.user()?.fullName || 'You',
+      body,
+      createdAt: new Date().toISOString().slice(0, 10),
+    });
     this.commentDraft = '';
   }
 
@@ -614,10 +590,7 @@ export class CommunityComponent implements OnInit, OnDestroy {
     if (this.createForm.invalid) return;
     const v = this.createForm.getRawValue();
     const id = `comm-${Date.now()}`;
-    this.communities.update((list) => [
-      { id, ...v, memberCount: 1, joined: true },
-      ...list,
-    ]);
+    this.store.addCommunity({ id, ...v, memberCount: 1, joined: true });
     this.createForm.reset({
       name: '',
       category: CommunityCategory.SCHOOL_GROUP,
@@ -640,10 +613,13 @@ export class CommunityComponent implements OnInit, OnDestroy {
         hour: '2-digit',
         minute: '2-digit',
       });
-      this.messages.update((list) => [
-        ...list,
-        { id: `m-${Date.now()}`, communityId: id, senderName, text, time },
-      ]);
+      this.store.addMessage({
+        id: `m-${Date.now()}`,
+        communityId: id,
+        senderName,
+        text,
+        time,
+      });
     }
     this.chatDraft = '';
   }
@@ -652,27 +628,22 @@ export class CommunityComponent implements OnInit, OnDestroy {
     const id = this.routeCommunityId();
     if (this.postForm.invalid || !id) return;
     const v = this.postForm.getRawValue();
-    this.posts.update((list) => [
-      {
-        id: `p-${Date.now()}`,
-        communityId: id,
-        authorName: this.auth.user()?.fullName || 'Guardian',
-        postType: v.postType,
-        body: v.body,
-        createdAt: new Date().toISOString().slice(0, 10),
-        score: 1,
-        userVote: 1,
-        comments: [],
-        flagged: false,
-      },
-      ...list,
-    ]);
+    this.store.addPost({
+      id: `p-${Date.now()}`,
+      communityId: id,
+      authorName: this.auth.user()?.fullName || 'Guardian',
+      postType: v.postType,
+      body: v.body,
+      createdAt: new Date().toISOString().slice(0, 10),
+      score: 1,
+      userVote: 1,
+      comments: [],
+      flagged: false,
+    });
     this.postForm.reset({ postType: 'REFERRAL', body: '' });
   }
 
   flagPost(id: string): void {
-    this.posts.update((list) =>
-      list.map((p) => (p.id === id ? { ...p, flagged: true } : p)),
-    );
+    this.store.flagPost(id);
   }
 }

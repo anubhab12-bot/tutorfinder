@@ -67,6 +67,18 @@ import { AuthStore } from '../../core/services/auth.store';
             </label>
           </div>
 
+          <label>
+            <span>Pincode (6 digits)</span>
+            <input
+              type="text"
+              formControlName="pincode"
+              maxlength="6"
+              inputmode="numeric"
+              class="field"
+              placeholder="e.g. 700091"
+            />
+          </label>
+
           <button type="submit" class="btn btn-primary full" [disabled]="form.invalid">
             Continue
           </button>
@@ -107,6 +119,7 @@ export class RegisterComponent {
     phone: [''],
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(8)]],
+    pincode: ['', [Validators.pattern(/^\d{6}$/)]],
     role: [UserRole.PARENT, Validators.required],
   });
 
@@ -138,6 +151,7 @@ export class RegisterComponent {
         fullName: raw.fullName,
         email: raw.email,
         phone: raw.phone || undefined,
+        pincode: raw.pincode || undefined,
         role: raw.role,
         authProvider: 'LOCAL',
         children: [],
