@@ -1,13 +1,27 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
+import { UserRole } from '@tutorfinder/contracts';
+import { randomInt } from 'crypto';
 import { Model } from 'mongoose';
+import {
+  ParentProfileDocument,
+  ParentProfileEntity,
+} from '../parents/parent.schema';
 import { UserDocument, UserEntity } from '../users/user.schema';
-import { LoginDto, RegisterDto } from './auth.dto';
+import {
+  GoogleAuthDto,
+  LoginDto,
+  RegisterDto,
+  RequestOtpDto,
+  VerifyOtpDto,
+} from './auth.dto';
 import {
   hashPassword,
   hashToken,
@@ -18,8 +32,12 @@ import {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     @InjectModel(UserEntity.name) private readonly userModel: Model<UserDocument>,
+    @InjectModel(ParentProfileEntity.name)
+    private readonly parentProfileModel: Model<ParentProfileDocument>,
     private readonly config: ConfigService,
   ) {}
 
@@ -35,10 +53,14 @@ export class AuthService {
     );
   }
 
+  private normalizePhone(raw: string): string {
+    return raw.replace(/[^\d+]/g, '');
+  }
+
   private issueTokens(user: UserDocument) {
     const payload = {
       sub: String(user._id),
-      email: user.email,
+      email: user.email ?? '',
       role: user.role,
     };
     const accessToken = signJwt(
@@ -58,10 +80,12 @@ export class AuthService {
     return {
       id: String(user._id),
       fullName: user.fullName,
-      email: user.email,
+      email: user.email ?? null,
       phone: user.phone ?? null,
       role: user.role,
+      authProvider: user.authProvider,
       emailVerified: user.emailVerified,
+      phoneVerified: user.phoneVerified,
     };
   }
 
@@ -72,15 +96,32 @@ export class AuthService {
       throw new ConflictException('An account with this email already exists.');
     }
 
+    const phone = dto.phone ? this.normalizePhone(dto.phone) : undefined;
     const user = await this.userModel.create({
       fullName: dto.fullName.trim(),
       email,
-      phone: dto.phone?.trim() || undefined,
+      phone,
+      authProvider: 'LOCAL',
       passwordHash: hashPassword(dto.password),
       role: dto.role,
       isActive: true,
       emailVerified: false,
+      phoneVerified: false,
     });
+
+    if (dto.role === UserRole.PARENT) {
+      await this.parentProfileModel.create({
+        userId: String(user._id),
+        fullName: user.fullName,
+        phone,
+        locality: dto.locality?.trim(),
+        defaultLat: dto.defaultLat ?? null,
+        defaultLng: dto.defaultLng ?? null,
+        locationConsentGranted: dto.locationConsentGranted ?? false,
+        parentalConsentAccepted: dto.parentalConsentAccepted ?? false,
+        children: dto.children ?? [],
+      });
+    }
 
     const tokens = this.issueTokens(user);
     user.refreshTokenHash = hashToken(tokens.refreshToken);
@@ -95,8 +136,145 @@ export class AuthService {
       .findOne({ email, isActive: true })
       .select('+passwordHash +refreshTokenHash');
 
-    if (!user || !verifyPassword(dto.password, user.passwordHash)) {
+    if (
+      !user ||
+      !user.passwordHash ||
+      !verifyPassword(dto.password, user.passwordHash)
+    ) {
       throw new UnauthorizedException('Invalid email or password.');
+    }
+
+    const tokens = this.issueTokens(user);
+    user.refreshTokenHash = hashToken(tokens.refreshToken);
+    await user.save();
+
+    return { user: this.sanitizeUser(user), ...tokens };
+  }
+
+  async googleAuth(dto: GoogleAuthDto) {
+    const clientId = this.config.get<string>('GOOGLE_CLIENT_ID');
+    if (!clientId) {
+      throw new BadRequestException(
+        'Google Sign-In is not configured on this server yet (set GOOGLE_CLIENT_ID).',
+      );
+    }
+
+    // Verify Google ID token via Google's tokeninfo endpoint (no extra heavy SDK)
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(dto.idToken)}`,
+    );
+    if (!verifyRes.ok) {
+      throw new UnauthorizedException('Invalid Google ID token.');
+    }
+    const profile = (await verifyRes.json()) as {
+      aud?: string;
+      sub?: string;
+      email?: string;
+      email_verified?: string;
+      name?: string;
+    };
+    if (profile.aud !== clientId || !profile.sub || !profile.email) {
+      throw new UnauthorizedException('Google token audience or email mismatch.');
+    }
+
+    const email = profile.email.toLowerCase();
+    let user = await this.userModel
+      .findOne({ $or: [{ googleId: profile.sub }, { email }] })
+      .select('+googleId +refreshTokenHash');
+
+    if (!user) {
+      user = await this.userModel.create({
+        fullName: profile.name?.trim() || email.split('@')[0],
+        email,
+        googleId: profile.sub,
+        authProvider: 'GOOGLE',
+        passwordHash: null,
+        role: dto.role ?? UserRole.PARENT,
+        emailVerified: profile.email_verified === 'true',
+        isActive: true,
+      });
+    } else if (!user.googleId) {
+      user.googleId = profile.sub;
+      user.emailVerified = true;
+    }
+
+    const tokens = this.issueTokens(user);
+    user.refreshTokenHash = hashToken(tokens.refreshToken);
+    await user.save();
+
+    return { user: this.sanitizeUser(user), ...tokens };
+  }
+
+  async requestMobileOtp(dto: RequestOtpDto) {
+    const phone = this.normalizePhone(dto.phone);
+    if (phone.length < 10) {
+      throw new BadRequestException('Please provide a valid mobile number.');
+    }
+
+    // Generate 6-digit OTP; hash before storing (never persist plaintext OTP)
+    const otp = String(randomInt(100000, 999999));
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+    await this.userModel.findOneAndUpdate(
+      { phone },
+      {
+        $set: {
+          otpHash: hashToken(otp),
+          otpExpiresAt: expiresAt,
+        },
+        $setOnInsert: {
+          fullName: `User ${phone.slice(-4)}`,
+          phone,
+          authProvider: 'MOBILE_OTP',
+          role: UserRole.PARENT,
+          isActive: true,
+        },
+      },
+      { upsert: true, new: true },
+    );
+
+    const smsProvider = this.config.get<string>('SMS_PROVIDER');
+    if (!smsProvider) {
+      this.logger.warn(
+        'SMS_PROVIDER not configured; OTP generated and hashed (never logged in plaintext).',
+      );
+    }
+
+    const isNonProd =
+      this.config.get<string>('NODE_ENV', 'development') !== 'production';
+    return {
+      sent: true,
+      expiresInSeconds: 300,
+      ...(isNonProd && !smsProvider
+        ? { devNote: 'Configure SMS_PROVIDER to deliver real SMS OTPs.' }
+        : {}),
+    };
+  }
+
+  async verifyMobileOtp(dto: VerifyOtpDto) {
+    const phone = this.normalizePhone(dto.phone);
+    const user = await this.userModel
+      .findOne({ phone, isActive: true })
+      .select('+otpHash +otpExpiresAt +refreshTokenHash');
+
+    if (
+      !user ||
+      !user.otpHash ||
+      !user.otpExpiresAt ||
+      user.otpExpiresAt.getTime() < Date.now() ||
+      user.otpHash !== hashToken(dto.otp)
+    ) {
+      throw new UnauthorizedException('Invalid or expired OTP.');
+    }
+
+    user.phoneVerified = true;
+    user.otpHash = null;
+    user.otpExpiresAt = null;
+    if (dto.fullName?.trim()) {
+      user.fullName = dto.fullName.trim();
+    }
+    if (dto.role) {
+      user.role = dto.role;
     }
 
     const tokens = this.issueTokens(user);

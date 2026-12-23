@@ -1,5 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { TeachingArrangement, TutorProfileStatus } from '@tutorfinder/contracts';
+import {
+  BatchSize,
+  TeachingArrangement,
+  TutorProfileStatus,
+} from '@tutorfinder/contracts';
 import { Document } from 'mongoose';
 
 @Schema({ _id: false })
@@ -69,6 +73,9 @@ export class TutorProfileEntity {
 
   @Prop({ type: [String], enum: TeachingArrangement, default: [TeachingArrangement.HOME_VISIT] })
   arrangements!: TeachingArrangement[];
+
+  @Prop({ type: [String], enum: BatchSize, default: [BatchSize.SMALL_GROUP] })
+  batchSizes!: BatchSize[];
 
   @Prop({ type: [TutorFeeEntry], default: [] })
   fees!: TutorFeeEntry[];

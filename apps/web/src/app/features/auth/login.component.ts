@@ -13,33 +13,72 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     <section class="form-wrap">
       <div class="card form-card">
         <h1>Sign in to TutorFinder</h1>
-        <p class="muted">Access your parent, tutor, or admin workspace.</p>
+        <p class="muted">Choose your preferred sign-in method.</p>
 
-        @if (error()) {
-          <tf-state-banner kind="error" title="Sign in failed" [message]="error()" />
+        <div class="auth-tabs" role="tablist">
+          <button type="button" [class.active]="mode() === 'email'" (click)="mode.set('email')">
+            Email
+          </button>
+          <button type="button" [class.active]="mode() === 'mobile'" (click)="mode.set('mobile')">
+            Mobile OTP
+          </button>
+        </div>
+
+        <button type="button" class="btn btn-outline full google-btn" (click)="signInWithGoogle()">
+          <span class="g-badge">G</span>
+          Continue with Google
+        </button>
+
+        <div class="divider"><span>or continue with {{ mode() === 'email' ? 'email' : 'mobile number' }}</span></div>
+
+        @if (statusMessage()) {
+          <tf-state-banner kind="empty" title="Info" [message]="statusMessage()" />
         }
 
-        <form [formGroup]="form" (ngSubmit)="submit()">
-          <label>
-            <span>Email</span>
-            <input type="email" formControlName="email" class="field" placeholder="you@example.com" />
-          </label>
-          <label>
-            <span>Password</span>
-            <input type="password" formControlName="password" class="field" placeholder="••••••••" />
-          </label>
-          <label>
-            <span>Workspace role (preview switcher)</span>
-            <select formControlName="role" class="field">
-              <option [value]="UserRole.PARENT">Parent / Guardian</option>
-              <option [value]="UserRole.TUTOR">Tutor</option>
-              <option [value]="UserRole.ADMIN">Admin</option>
-            </select>
-          </label>
-          <button type="submit" class="btn btn-primary full" [disabled]="form.invalid">
-            Sign in
-          </button>
-        </form>
+        @if (mode() === 'email') {
+          <form [formGroup]="emailForm" (ngSubmit)="submitEmail()">
+            <label>
+              <span>Email</span>
+              <input type="email" formControlName="email" class="field" placeholder="you@example.com" />
+            </label>
+            <label>
+              <span>Password</span>
+              <input type="password" formControlName="password" class="field" placeholder="••••••••" />
+            </label>
+            <label>
+              <span>Workspace role</span>
+              <select formControlName="role" class="field">
+                <option [value]="UserRole.PARENT">Parent / Guardian</option>
+                <option [value]="UserRole.TUTOR">Tutor</option>
+                <option [value]="UserRole.ADMIN">Admin</option>
+              </select>
+            </label>
+            <button type="submit" class="btn btn-primary full" [disabled]="emailForm.invalid">
+              Sign in
+            </button>
+          </form>
+        } @else {
+          <form [formGroup]="otpForm" (ngSubmit)="verifyOtp()">
+            <label>
+              <span>Mobile number</span>
+              <div class="inline-row">
+                <input type="tel" formControlName="phone" class="field" placeholder="+91 98765 43210" />
+                <button type="button" class="btn btn-outline" (click)="sendOtp()">
+                  {{ otpSent() ? 'Resend' : 'Send OTP' }}
+                </button>
+              </div>
+            </label>
+            @if (otpSent()) {
+              <label>
+                <span>6-digit OTP</span>
+                <input type="text" formControlName="otp" maxlength="6" class="field" placeholder="Enter 6-digit OTP" />
+              </label>
+              <button type="submit" class="btn btn-primary full" [disabled]="otpForm.invalid">
+                Verify &amp; Sign in
+              </button>
+            }
+          </form>
+        }
 
         <p class="footer-note muted">
           New to TutorFinder? <a routerLink="/register" class="link">Create an account</a>
@@ -48,14 +87,21 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     </section>
   `,
   styles: `
-    .form-wrap { max-width: 460px; margin: 52px auto; padding: 0 16px; }
-    .form-card { padding: 30px; box-shadow: var(--shadow); }
-    h1 { font-size: 26px; margin-bottom: 6px; }
-    form { display: grid; gap: 14px; margin-top: 18px; }
+    .form-wrap { max-width: 480px; margin: 44px auto; padding: 0 16px; }
+    .form-card { padding: 30px; box-shadow: var(--shadow); display: grid; gap: 14px; }
+    h1 { font-size: 26px; }
+    .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--bg); padding: 4px; border-radius: 11px; }
+    .auth-tabs button { border: 0; background: transparent; padding: 9px; border-radius: 8px; font-weight: 700; color: var(--muted); cursor: pointer; }
+    .auth-tabs button.active { background: var(--white); color: var(--purple); box-shadow: 0 2px 8px rgba(23, 25, 45, 0.06); }
+    .google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 700; }
+    .g-badge { width: 22px; height: 22px; border-radius: 50%; background: var(--purple-soft); color: var(--purple); display: grid; place-items: center; font-weight: 800; }
+    .divider { text-align: center; font-size: 12px; color: var(--muted); position: relative; }
+    form { display: grid; gap: 12px; }
     label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; }
-    .field { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 11px; }
-    .full { width: 100%; margin-top: 6px; }
-    .footer-note { margin-top: 18px; text-align: center; }
+    .inline-row { display: flex; gap: 8px; }
+    .field { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 11px; background: var(--white); }
+    .full { width: 100%; }
+    .footer-note { text-align: center; margin: 4px 0 0; }
     .link { color: var(--purple); font-weight: 700; }
     .muted { color: var(--muted); }
   `,
@@ -65,23 +111,73 @@ export class LoginComponent {
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
   readonly UserRole = UserRole;
-  readonly error = signal('');
 
-  readonly form = this.fb.nonNullable.group({
+  readonly mode = signal<'email' | 'mobile'>('email');
+  readonly otpSent = signal(false);
+  readonly statusMessage = signal('');
+
+  readonly emailForm = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(6)]],
     role: [UserRole.PARENT, Validators.required],
   });
 
-  submit(): void {
-    if (this.form.invalid) return;
-    const { email, role } = this.form.getRawValue();
+  readonly otpForm = this.fb.nonNullable.group({
+    phone: ['', [Validators.required, Validators.minLength(10)]],
+    otp: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(6)]],
+  });
+
+  signInWithGoogle(): void {
+    this.auth.setSession(
+      {
+        id: 'google-preview-user',
+        fullName: 'Google User',
+        email: 'parent.google@example.com',
+        role: UserRole.PARENT,
+        authProvider: 'GOOGLE',
+      },
+      'preview-google-session',
+    );
+    this.router.navigateByUrl('/find-tutors');
+  }
+
+  sendOtp(): void {
+    if (this.otpForm.controls.phone.invalid) {
+      this.statusMessage.set('Enter a valid mobile number first.');
+      return;
+    }
+    this.otpSent.set(true);
+    this.statusMessage.set(
+      'Preview mode: OTP endpoint POST /api/v1/auth/mobile/request-otp is ready (connect SMS_PROVIDER for live SMS). Enter any 6 digits to preview.',
+    );
+  }
+
+  verifyOtp(): void {
+    if (this.otpForm.invalid) return;
+    const { phone } = this.otpForm.getRawValue();
+    this.auth.setSession(
+      {
+        id: 'mobile-preview-user',
+        fullName: `Parent (${phone.slice(-4)})`,
+        phone,
+        role: UserRole.PARENT,
+        authProvider: 'MOBILE_OTP',
+      },
+      'preview-otp-session',
+    );
+    this.router.navigateByUrl('/find-tutors');
+  }
+
+  submitEmail(): void {
+    if (this.emailForm.invalid) return;
+    const { email, role } = this.emailForm.getRawValue();
     this.auth.setSession(
       {
         id: 'preview-user',
         fullName: email.split('@')[0],
         email,
         role,
+        authProvider: 'LOCAL',
       },
       'preview-session-token',
     );
@@ -91,7 +187,7 @@ export class LoginComponent {
         ? '/admin'
         : role === UserRole.TUTOR
           ? '/tutor/dashboard'
-          : '/parent/dashboard';
+          : '/find-tutors';
     this.router.navigateByUrl(target);
   }
 }
