@@ -14,7 +14,7 @@ import { AuthStore } from './core/services/auth.store';
         <nav class="navlinks" aria-label="Main navigation">
           <a routerLink="/find-tutors" routerLinkActive="active">Find Tutors</a>
           <a routerLink="/community" routerLinkActive="active">Community</a>
-          <a routerLink="/register" routerLinkActive="active">Become a Tutor</a>
+          <a [routerLink]="auth.isAuthenticated() ? '/tutor/onboarding' : '/register'" routerLinkActive="active">Become a Tutor</a>
           @if (auth.isAuthenticated()) {
             <a [routerLink]="dashboardLink()" routerLinkActive="active">Dashboard</a>
           }
