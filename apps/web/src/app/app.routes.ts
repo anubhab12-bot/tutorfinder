@@ -22,13 +22,6 @@ export const routes: Routes = [
       ),
   },
   {
-    path: 'tutor/:id',
-    loadComponent: () =>
-      import('./features/discovery/tutor-profile.component').then(
-        (m) => m.TutorProfileComponent,
-      ),
-  },
-  {
     path: 'login',
     loadComponent: () =>
       import('./features/auth/login.component').then((m) => m.LoginComponent),
@@ -60,6 +53,13 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/dashboards/tutor-dashboard.component').then(
         (m) => m.TutorDashboardComponent,
+      ),
+  },
+  {
+    path: 'tutor/:id',
+    loadComponent: () =>
+      import('./features/discovery/tutor-profile.component').then(
+        (m) => m.TutorProfileComponent,
       ),
   },
   {
