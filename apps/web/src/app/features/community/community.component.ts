@@ -1,8 +1,9 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CommunityCategory } from '@tutorfinder/contracts';
 import { AuthStore } from '../../core/services/auth.store';
+import { CommunityChatService } from '../../core/services/community-chat.service';
 
 interface CommunityItem {
   id: string;
@@ -183,6 +184,9 @@ interface ChatMessage {
           </button>
           <button type="button" [class.active]="activeTab() === 'chat'" (click)="activeTab.set('chat')">
             Live Discussion
+            @if (chat.connected()) {
+              <span class="ws-badge">LIVE · {{ chat.onlineCount() || 1 }}</span>
+            }
           </button>
         </div>
 
@@ -336,6 +340,7 @@ interface ChatMessage {
     .back-link { color: var(--purple); font-weight: 700; font-size: 13px; width: fit-content; }
     .community-banner { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
     .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin: 0 3px; }
+    .ws-badge { margin-left: 6px; font-size: 10px; font-weight: 800; background: var(--green-soft); color: var(--green); padding: 2px 7px; border-radius: 20px; }
     .tab-bar { display: flex; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
     .tab-bar button { border: 0; background: transparent; padding: 9px 16px; border-radius: 10px; font-weight: 700; color: var(--muted); cursor: pointer; }
     .tab-bar button.active { background: var(--purple-soft); color: var(--purple); }
@@ -373,11 +378,12 @@ interface ChatMessage {
     @media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
   `,
 })
-export class CommunityComponent implements OnInit {
+export class CommunityComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthStore);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  readonly chat = inject(CommunityChatService);
 
   readonly routeCommunityId = signal<string | null>(null);
   readonly showCreate = signal(false);
@@ -389,10 +395,30 @@ export class CommunityComponent implements OnInit {
   chatDraft = '';
   commentDraft = '';
 
+  constructor() {
+    effect(() => {
+      const msg = this.chat.incomingMessage();
+      if (!msg) return;
+      this.messages.update((list) =>
+        list.some((m) => m.id === msg.id) ? list : [...list, msg],
+      );
+    });
+  }
+
   ngOnInit(): void {
     this.route.paramMap.subscribe((params) => {
-      this.routeCommunityId.set(params.get('id'));
+      const id = params.get('id');
+      this.routeCommunityId.set(id);
+      if (id) {
+        this.chat.joinCommunity(id);
+      } else {
+        this.chat.leaveCommunity();
+      }
     });
+  }
+
+  ngOnDestroy(): void {
+    this.chat.leaveCommunity();
   }
 
   readonly categories = [
@@ -607,18 +633,18 @@ export class CommunityComponent implements OnInit {
     const text = this.chatDraft.trim();
     const id = this.routeCommunityId();
     if (!text || !id) return;
-    const now = new Date();
-    const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    this.messages.update((list) => [
-      ...list,
-      {
-        id: `m-${Date.now()}`,
-        communityId: id,
-        senderName: this.auth.user()?.fullName || 'You',
-        text,
-        time,
-      },
-    ]);
+    const senderName = this.auth.user()?.fullName || 'You';
+    const sentLive = this.chat.sendMessage(id, senderName, text);
+    if (!sentLive) {
+      const time = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      this.messages.update((list) => [
+        ...list,
+        { id: `m-${Date.now()}`, communityId: id, senderName, text, time },
+      ]);
+    }
     this.chatDraft = '';
   }
 

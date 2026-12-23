@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AdminController } from './admin/admin.controller';
 import { CommunityController } from './community/community.controller';
+import { CommunityGateway } from './community/community.gateway';
 import {
   CommunityEntity,
   CommunityMessageEntity,
@@ -44,5 +45,6 @@ import { TutorsController } from './tutors/tutors.controller';
     AdminController,
     CommunityController,
   ],
+  providers: [CommunityGateway],
 })
 export class MarketplaceModule {}
