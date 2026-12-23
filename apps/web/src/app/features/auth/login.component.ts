@@ -189,7 +189,7 @@ export class LoginComponent {
       role === UserRole.ADMIN
         ? '/admin'
         : role === UserRole.TUTOR
-          ? '/tutor/dashboard'
+          ? '/tutor/onboarding'
           : '/parent/onboarding';
     this.router.navigateByUrl(target);
   }

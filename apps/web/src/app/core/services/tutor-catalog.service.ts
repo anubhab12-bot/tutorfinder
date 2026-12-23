@@ -279,6 +279,13 @@ export class TutorCatalogService {
     return this.tutors().find((t) => t.id === id);
   }
 
+  addApprovedTutor(tutor: TutorCard): void {
+    this.tutors.update((list) => [
+      tutor,
+      ...list.filter((t) => t.id !== tutor.id),
+    ]);
+  }
+
   toggleFavourite(id: string): void {
     this.favourites.update((list) =>
       list.includes(id) ? list.filter((x) => x !== id) : [...list, id],
