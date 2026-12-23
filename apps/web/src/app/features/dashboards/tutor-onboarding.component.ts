@@ -8,6 +8,10 @@ import {
   TutorOccupation,
 } from '@tutorfinder/contracts';
 import { AuthStore } from '../../core/services/auth.store';
+import {
+  INDIA_STATES,
+  INDIA_STATES_CITIES,
+} from '../../core/constants/india-locations';
 import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-map.component';
 import { StateBannerComponent } from '../../shared/components/state-banner.component';
 
@@ -219,6 +223,30 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
                 </span>
               </div>
 
+              <div class="three-col">
+                <label>
+                  <span>State</span>
+                  <select formControlName="state" class="field">
+                    <option value="">Select state</option>
+                    @for (s of states; track s) {
+                      <option [value]="s">{{ s }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  <span>City</span>
+                  <select formControlName="city" class="field">
+                    <option value="">Select city</option>
+                    @for (c of cityOptions(); track c) {
+                      <option [value]="c">{{ c }}</option>
+                    }
+                  </select>
+                </label>
+                <label>
+                  <span>Pincode</span>
+                  <input formControlName="pincode" maxlength="6" inputmode="numeric" class="field" placeholder="6-digit pincode" />
+                </label>
+              </div>
               <div class="two-col">
                 <label>
                   <span>Locality / Area</span>
@@ -291,6 +319,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
     .step.done { background: var(--purple); }
     form { display: grid; gap: 14px; }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
     label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; }
     .field { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--white); color: var(--ink); }
     .photo-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
@@ -307,7 +336,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
     .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
     .small { font-size: 12px; }
     .muted { color: var(--muted); }
-    @media (max-width: 640px) { .two-col { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .two-col, .three-col { grid-template-columns: 1fr; } }
   `,
 })
 export class TutorOnboardingComponent {
@@ -317,6 +346,8 @@ export class TutorOnboardingComponent {
   readonly TutorCommitment = TutorCommitment;
   readonly TutorOccupation = TutorOccupation;
   readonly BatchGenderMode = BatchGenderMode;
+  readonly states = INDIA_STATES;
+  readonly detectedCity = signal('');
 
   readonly step = signal(1);
   readonly submitted = signal(false);
@@ -346,10 +377,23 @@ export class TutorOnboardingComponent {
     batchLarge: [false],
     batchGenderMode: [BatchGenderMode.CO_ED, Validators.required],
     availableTimeSlot: ['Evening (5 PM – 8 PM)', Validators.required],
+    state: [this.auth.user()?.state ?? ''],
+    city: [this.auth.user()?.city ?? ''],
+    pincode: [this.auth.user()?.pincode ?? '', [Validators.pattern(/^\d{6}$/)]],
     areaLabel: [''],
     radiusKm: [5],
     bio: [''],
   });
+
+  cityOptions(): string[] {
+    const selectedState = this.form.controls.state.value;
+    const base = INDIA_STATES_CITIES[selectedState] ?? [];
+    const extra = this.detectedCity();
+    if (extra && !base.includes(extra)) {
+      return [extra, ...base];
+    }
+    return base;
+  }
 
   onPhotoSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -413,11 +457,22 @@ export class TutorOnboardingComponent {
             suburb?: string;
             city?: string;
             town?: string;
+            village?: string;
             state?: string;
+            postcode?: string;
           };
         };
         const a = data.address;
-        const label = [a?.neighbourhood ?? a?.suburb, a?.city ?? a?.town, a?.state]
+        const cityVal = a?.city ?? a?.town ?? a?.village ?? '';
+        if (a?.state) this.form.controls.state.setValue(a.state);
+        if (cityVal) {
+          this.detectedCity.set(cityVal);
+          this.form.controls.city.setValue(cityVal);
+        }
+        if (a?.postcode) {
+          this.form.controls.pincode.setValue(a.postcode.replace(/\D/g, '').slice(0, 6));
+        }
+        const label = [a?.neighbourhood ?? a?.suburb, cityVal, a?.state]
           .filter(Boolean)
           .join(', ');
         if (label) {

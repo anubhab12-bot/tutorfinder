@@ -9,6 +9,9 @@ export interface AuthUser {
   role: UserRole;
   authProvider?: 'LOCAL' | 'GOOGLE' | 'MOBILE_OTP';
   locality?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
   defaultLat?: number | null;
   defaultLng?: number | null;
   locationConsentGranted?: boolean;
