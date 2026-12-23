@@ -61,3 +61,24 @@ export type CommunityPostDocument = CommunityPostEntity & Document;
 export const CommunityPostSchema =
   SchemaFactory.createForClass(CommunityPostEntity);
 CommunityPostSchema.index({ communityId: 1, createdAt: -1 });
+
+@Schema({ collection: 'community_messages', timestamps: true })
+export class CommunityMessageEntity {
+  @Prop({ required: true, index: true })
+  communityId!: string;
+
+  @Prop({ required: true })
+  senderUserId!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 120 })
+  senderName!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 1000 })
+  text!: string;
+}
+
+export type CommunityMessageDocument = CommunityMessageEntity & Document;
+export const CommunityMessageSchema = SchemaFactory.createForClass(
+  CommunityMessageEntity,
+);
+CommunityMessageSchema.index({ communityId: 1, createdAt: 1 });

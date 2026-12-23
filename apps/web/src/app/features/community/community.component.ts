@@ -24,6 +24,15 @@ interface CommunityPost {
   flagged: boolean;
 }
 
+interface ChatMessage {
+  id: string;
+  communityId: string;
+  senderName: string;
+  text: string;
+  time: string;
+  isMine: boolean;
+}
+
 @Component({
   selector: 'tf-community',
   standalone: true,
@@ -34,7 +43,7 @@ interface CommunityPost {
         <div>
           <h1>Guardian Community</h1>
           <p class="muted">
-            Create school tutor groups, share verified referrals, and discuss learning needs safely.
+            Group chat with parents, create school tutor groups, and browse all referrals &amp; posts.
           </p>
         </div>
         <button type="button" class="btn btn-primary" (click)="showCreate.set(!showCreate())">
@@ -43,7 +52,7 @@ interface CommunityPost {
       </div>
 
       <div class="privacy-note">
-        <strong>Child safety rule:</strong> Never post a child's full name, phone number, photo, or exact home address in public community threads.
+        <strong>Child safety rule:</strong> Never share a child's full name, phone number, photo, or exact home address in public group chats or posts.
       </div>
 
       @if (showCreate()) {
@@ -92,7 +101,7 @@ interface CommunityPost {
         />
         <div class="chip-row">
           <button type="button" class="chip" [class.active]="categoryFilter() === ''" (click)="categoryFilter.set('')">
-            All
+            All Groups
           </button>
           @for (c of categories; track c.value) {
             <button
@@ -139,44 +148,106 @@ interface CommunityPost {
 
         <aside class="card feed-col">
           @if (activeCommunity()) {
-            <h2>{{ activeCommunity()!.name }}</h2>
-            <p class="muted small">Share a tutor referral, ask a question, or leave helpful feedback.</p>
-
-            <form [formGroup]="postForm" (ngSubmit)="submitPost()" class="post-form">
-              <div class="two-col">
-                <select formControlName="postType" class="field">
-                  <option value="REFERRAL">Tutor Referral</option>
-                  <option value="DISCUSSION">Discussion</option>
-                  <option value="QUESTION">Question</option>
-                  <option value="FEEDBACK">Feedback</option>
-                </select>
-                <button type="submit" class="btn btn-primary" [disabled]="postForm.invalid">
-                  Post Update
+            <div class="panel-head">
+              <div>
+                <h2>{{ activeCommunity()!.name }}</h2>
+                <p class="muted small">{{ activeCommunity()!.memberCount }} members</p>
+              </div>
+              <div class="tab-switch" role="tablist">
+                <button
+                  type="button"
+                  [class.active]="activeTab() === 'chat'"
+                  (click)="activeTab.set('chat')"
+                >
+                  Group Chat
+                </button>
+                <button
+                  type="button"
+                  [class.active]="activeTab() === 'posts'"
+                  (click)="activeTab.set('posts')"
+                >
+                  Group Posts
+                </button>
+                <button
+                  type="button"
+                  [class.active]="activeTab() === 'all'"
+                  (click)="activeTab.set('all')"
+                >
+                  All Posts
                 </button>
               </div>
-              <textarea
-                formControlName="body"
-                rows="2"
-                class="field"
-                placeholder="Write a helpful referral or question (no child PII)..."
-              ></textarea>
-            </form>
+            </div>
 
-            <div class="posts">
-              @for (p of activePosts(); track p.id) {
-                <article class="post-item">
-                  <div class="post-meta">
-                    <strong>{{ p.authorName }}</strong>
-                    <span class="tag">{{ p.postType }}</span>
-                    <span class="muted small">{{ p.createdAt }}</span>
-                    <button type="button" class="flag-btn" (click)="flagPost(p.id)">
-                      {{ p.flagged ? 'Reported' : 'Report' }}
+            @if (activeTab() === 'chat') {
+              <div class="chat-box" role="log" aria-label="Community group chat">
+                @for (m of activeMessages(); track m.id) {
+                  <div class="bubble" [class.mine]="m.isMine">
+                    <div class="bubble-meta">
+                      <strong>{{ m.isMine ? 'You' : m.senderName }}</strong>
+                      <span>{{ m.time }}</span>
+                    </div>
+                    <p>{{ m.text }}</p>
+                  </div>
+                }
+                @if (activeMessages().length === 0) {
+                  <p class="muted small empty-msg">No messages yet. Say hello to start the group chat!</p>
+                }
+              </div>
+
+              <form class="chat-input" (ngSubmit)="sendChat()">
+                <input
+                  class="field"
+                  [(ngModel)]="chatDraft"
+                  name="chatDraft"
+                  placeholder="Type a message to the group..."
+                  autocomplete="off"
+                />
+                <button type="submit" class="btn btn-primary" [disabled]="!chatDraft.trim()">
+                  Send
+                </button>
+              </form>
+            } @else {
+              @if (activeTab() === 'posts') {
+                <form [formGroup]="postForm" (ngSubmit)="submitPost()" class="post-form">
+                  <div class="two-col">
+                    <select formControlName="postType" class="field">
+                      <option value="REFERRAL">Tutor Referral</option>
+                      <option value="DISCUSSION">Discussion</option>
+                      <option value="QUESTION">Question</option>
+                      <option value="FEEDBACK">Feedback</option>
+                    </select>
+                    <button type="submit" class="btn btn-primary" [disabled]="postForm.invalid">
+                      Post Update
                     </button>
                   </div>
-                  <p>{{ p.body }}</p>
-                </article>
+                  <textarea
+                    formControlName="body"
+                    rows="2"
+                    class="field"
+                    placeholder="Write a helpful referral or question (no child PII)..."
+                  ></textarea>
+                </form>
               }
-            </div>
+
+              <div class="posts">
+                @for (p of displayedPosts(); track p.id) {
+                  <article class="post-item">
+                    <div class="post-meta">
+                      <strong>{{ p.authorName }}</strong>
+                      <span class="tag">{{ p.postType }}</span>
+                      @if (activeTab() === 'all') {
+                        <span class="group-badge">{{ communityName(p.communityId) }}</span>
+                      }
+                      <span class="muted small">{{ p.createdAt }}</span>
+                      <button type="button" class="flag-btn" (click)="flagPost(p.id)">
+                        {{ p.flagged ? 'Reported' : 'Report' }}
+                      </button>
+                    </div>
+                    <p>{{ p.body }}</p>
+                  </article>
+                }
+              </div>
+            }
           }
         </aside>
       </div>
@@ -197,7 +268,7 @@ interface CommunityPost {
     .chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
     .chip { border: 1px solid var(--line); background: var(--white); padding: 7px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .chip.active { background: var(--purple); color: var(--white); border-color: var(--purple); }
-    .community-layout { display: grid; grid-template-columns: 0.95fr 1.05fr; gap: 18px; align-items: start; }
+    .community-layout { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 18px; align-items: start; }
     .group-list { display: grid; gap: 12px; }
     .group-card { cursor: pointer; display: grid; gap: 8px; }
     .group-card.active { border-color: var(--purple); box-shadow: 0 8px 24px rgba(88, 72, 232, 0.1); }
@@ -206,12 +277,24 @@ interface CommunityPost {
     .desc { margin: 0; font-size: 13px; color: var(--muted); }
     .pill { background: var(--purple-soft); color: var(--purple); font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 20px; }
     .feed-col { display: grid; gap: 12px; position: sticky; top: 88px; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+    .tab-switch { display: flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 10px; }
+    .tab-switch button { border: 0; background: transparent; padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; }
+    .tab-switch button.active { background: var(--white); color: var(--purple); box-shadow: 0 2px 6px rgba(23, 25, 45, 0.06); }
+    .chat-box { display: grid; gap: 10px; max-height: 360px; overflow-y: auto; padding: 8px; background: var(--bg); border-radius: 12px; border: 1px solid var(--line); }
+    .bubble { max-width: 82%; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; justify-self: start; }
+    .bubble.mine { background: var(--purple); color: var(--white); border-color: var(--purple); justify-self: end; }
+    .bubble p { margin: 4px 0 0; font-size: 13px; }
+    .bubble-meta { display: flex; gap: 8px; align-items: center; font-size: 11px; opacity: 0.82; }
+    .empty-msg { text-align: center; padding: 24px 0; }
+    .chat-input { display: flex; gap: 8px; }
     .post-form { display: grid; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
-    .posts { display: grid; gap: 10px; }
+    .posts { display: grid; gap: 10px; max-height: 400px; overflow-y: auto; }
     .post-item { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--bg); }
     .post-item p { margin: 8px 0 0; font-size: 13px; }
     .post-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .tag { background: var(--green-soft); color: var(--green); font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 20px; }
+    .group-badge { background: var(--purple-soft); color: var(--purple); font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 20px; }
     .flag-btn { margin-left: auto; border: 0; background: transparent; color: var(--muted); font-size: 11px; font-weight: 700; cursor: pointer; }
     .small { font-size: 12px; margin: 0; }
     .muted { color: var(--muted); }
@@ -226,6 +309,8 @@ export class CommunityComponent {
   readonly searchQuery = signal('');
   readonly categoryFilter = signal('');
   readonly selectedCommunityId = signal('comm-1');
+  readonly activeTab = signal<'chat' | 'posts' | 'all'>('chat');
+  chatDraft = '';
 
   readonly categories = [
     { value: CommunityCategory.SCHOOL_GROUP, label: 'School Group' },
@@ -288,6 +373,25 @@ export class CommunityComponent {
     },
   ]);
 
+  readonly messages = signal<ChatMessage[]>([
+    {
+      id: 'm-1',
+      communityId: 'comm-1',
+      senderName: 'Rituparna M.',
+      text: 'Hi everyone! Has anyone started board revision batches yet?',
+      time: '10:15 AM',
+      isMine: false,
+    },
+    {
+      id: 'm-2',
+      communityId: 'comm-1',
+      senderName: 'Debashish S.',
+      text: 'Yes, we found a small-group Maths tutor nearby for evening slots (5–8 PM). Happy to share the profile link!',
+      time: '10:22 AM',
+      isMine: false,
+    },
+  ]);
+
   readonly createForm = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(3)]],
     category: [CommunityCategory.SCHOOL_GROUP, Validators.required],
@@ -318,9 +422,19 @@ export class CommunityComponent {
     this.communities().find((c) => c.id === this.selectedCommunityId()) ?? null,
   );
 
-  readonly activePosts = computed(() =>
-    this.posts().filter((p) => p.communityId === this.selectedCommunityId()),
+  readonly displayedPosts = computed(() =>
+    this.activeTab() === 'all'
+      ? this.posts()
+      : this.posts().filter((p) => p.communityId === this.selectedCommunityId()),
   );
+
+  readonly activeMessages = computed(() =>
+    this.messages().filter((m) => m.communityId === this.selectedCommunityId()),
+  );
+
+  communityName(id: string): string {
+    return this.communities().find((c) => c.id === id)?.name ?? 'Community';
+  }
 
   categoryLabel(cat: CommunityCategory): string {
     return this.categories.find((c) => c.value === cat)?.label ?? cat;
@@ -353,6 +467,25 @@ export class CommunityComponent {
       description: '',
     });
     this.showCreate.set(false);
+  }
+
+  sendChat(): void {
+    const text = this.chatDraft.trim();
+    if (!text) return;
+    const now = new Date();
+    const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    this.messages.update((list) => [
+      ...list,
+      {
+        id: `m-${Date.now()}`,
+        communityId: this.selectedCommunityId(),
+        senderName: this.auth.user()?.fullName || 'You',
+        text,
+        time,
+        isMine: true,
+      },
+    ]);
+    this.chatDraft = '';
   }
 
   submitPost(): void {
