@@ -132,8 +132,8 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
             @for (t of filteredTutors(); track t.id) {
               <article
                 class="card result-card"
-                [class.active]="selectedId() === t.id"
-                (click)="selectedId.set(t.id)"
+                [class.active]="mapFocusMode() === 'tutor' && selectedId() === t.id"
+                (click)="selectTutor(t.id)"
               >
                 <div class="row-top">
                   <div class="avatar">{{ t.initials }}</div>
@@ -179,7 +179,13 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
               <div>
                 <strong>Google Maps — Live Location Discovery</strong>
                 <p class="map-sub muted">
-                  Focused on {{ activeTutor()?.displayName || 'your area' }} ({{ activeTutor()?.areaLabel }})
+                  @if (mapFocusMode() === 'me') {
+                    Focused on your location ({{ userLocationLabel() }})
+                  } @else if (activeTutor()) {
+                    Focused on {{ activeTutor()!.displayName }} ({{ activeTutor()!.areaLabel }})
+                  } @else {
+                    Focused on {{ userLocationLabel() }}
+                  }
                 </p>
               </div>
               <span class="pill">Approximate</span>
@@ -194,12 +200,20 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
             ></iframe>
 
             <div class="pin-strip">
+              <button
+                type="button"
+                class="pin-chip"
+                [class.active]="mapFocusMode() === 'me'"
+                (click)="focusMyLocation()"
+              >
+                My Location
+              </button>
               @for (t of filteredTutors(); track t.id) {
                 <button
                   type="button"
                   class="pin-chip"
-                  [class.active]="selectedId() === t.id"
-                  (click)="selectedId.set(t.id)"
+                  [class.active]="mapFocusMode() === 'tutor' && selectedId() === t.id"
+                  (click)="selectTutor(t.id)"
                 >
                   {{ t.displayName }} · {{ t.distanceKm }} km
                 </button>
@@ -274,17 +288,39 @@ export class FindTutorsComponent implements OnInit {
   readonly distanceBand = signal('');
   readonly arrangement = signal('');
   readonly selectedId = signal<string | null>(this.catalog.tutors()[0]?.id ?? null);
+  readonly mapFocusMode = signal<'me' | 'tutor'>('me');
   readonly mobileView = signal<'list' | 'map'>('list');
-  readonly locationEnabled = signal(false);
+  readonly locationEnabled = signal(!!this.auth.user()?.locationConsentGranted);
   readonly userCoords = signal<{ lat: number; lng: number }>({
-    lat: 22.5726,
-    lng: 88.3639,
+    lat: this.auth.user()?.defaultLat ?? 22.5726,
+    lng: this.auth.user()?.defaultLng ?? 88.3639,
   });
-  readonly userLocationLabel = signal('Default area: Kolkata');
+  readonly userLocationLabel = signal(
+    this.auth.user()?.locality ||
+      (this.auth.user()?.locationConsentGranted
+        ? 'Your current location (approx.)'
+        : 'Default area: Kolkata'),
+  );
 
   ngOnInit(): void {
-    // Prompt location permission automatically when coming from parent signup
-    if (this.isSuggested() && !this.auth.user()?.locationConsentGranted) {
+    const saved = this.auth.user();
+    if (saved?.locationConsentGranted && saved.defaultLat != null && saved.defaultLng != null) {
+      this.userCoords.set({ lat: saved.defaultLat, lng: saved.defaultLng });
+      this.locationEnabled.set(true);
+      this.mapFocusMode.set('me');
+    } else if (this.isSuggested()) {
+      this.useMyLocation();
+    }
+  }
+
+  selectTutor(id: string): void {
+    this.selectedId.set(id);
+    this.mapFocusMode.set('tutor');
+  }
+
+  focusMyLocation(): void {
+    this.mapFocusMode.set('me');
+    if (!this.locationEnabled()) {
       this.useMyLocation();
     }
   }
@@ -293,18 +329,20 @@ export class FindTutorsComponent implements OnInit {
     if (typeof navigator === 'undefined' || !navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        this.userCoords.set({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        });
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        this.userCoords.set({ lat, lng });
         this.locationEnabled.set(true);
-        this.userLocationLabel.set('Using your current location (approx.)');
-        this.auth.updateUserLocation(pos.coords.latitude, pos.coords.longitude);
+        this.mapFocusMode.set('me');
+        this.userLocationLabel.set(
+          `Your current location (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+        );
+        this.auth.updateUserLocation(lat, lng);
       },
       () => {
         this.userLocationLabel.set('Location denied · Default area: Kolkata');
       },
-      { timeout: 6000 },
+      { enableHighAccuracy: true, timeout: 8000 },
     );
   }
 
@@ -352,10 +390,11 @@ export class FindTutorsComponent implements OnInit {
   );
 
   readonly googleMapUrl = computed<SafeResourceUrl>(() => {
-    const target = this.activeTutor();
+    const focusMe = this.mapFocusMode() === 'me';
+    const target = focusMe ? null : this.activeTutor();
     const lat = target?.lat ?? this.userCoords().lat;
     const lng = target?.lng ?? this.userCoords().lng;
-    const url = `https://maps.google.com/maps?q=${lat},${lng}&z=14&output=embed`;
+    const url = `https://maps.google.com/maps?q=${lat},${lng}&z=15&output=embed`;
     return this.sanitizer.bypassSecurityTrustResourceUrl(url);
   });
 }

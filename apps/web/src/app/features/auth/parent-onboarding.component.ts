@@ -216,15 +216,53 @@ export class ParentOnboardingComponent {
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        this.coords.set({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        });
+      async (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        this.coords.set({ lat, lng });
         this.locationStatus.set('granted');
+        this.form.controls.locality.setValue(
+          `Current location (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+        );
+
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`,
+            { headers: { Accept: 'application/json' } },
+          );
+          if (res.ok) {
+            const data = (await res.json()) as {
+              display_name?: string;
+              address?: {
+                suburb?: string;
+                neighbourhood?: string;
+                city?: string;
+                town?: string;
+                state?: string;
+              };
+            };
+            const a = data.address;
+            const shortLabel = [
+              a?.neighbourhood ?? a?.suburb,
+              a?.city ?? a?.town,
+              a?.state,
+            ]
+              .filter(Boolean)
+              .join(', ');
+            if (shortLabel) {
+              this.form.controls.locality.setValue(shortLabel);
+            } else if (data.display_name) {
+              this.form.controls.locality.setValue(
+                data.display_name.split(',').slice(0, 3).join(',').trim(),
+              );
+            }
+          }
+        } catch {
+          // Keep coordinate fallback if reverse geocoding is unavailable
+        }
       },
       () => this.locationStatus.set('denied'),
-      { timeout: 6000 },
+      { enableHighAccuracy: true, timeout: 8000 },
     );
   }
 
