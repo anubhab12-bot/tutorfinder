@@ -78,6 +78,18 @@ class SendMessageDto {
   text!: string;
 }
 
+class VotePostDto {
+  @IsEnum(['UP', 'DOWN'])
+  direction!: 'UP' | 'DOWN';
+}
+
+class AddCommentDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(800)
+  body!: string;
+}
+
 @ApiTags('Community')
 @Controller('community')
 export class CommunityController {
@@ -209,5 +221,60 @@ export class CommunityController {
       senderName: req.user!.email ? req.user!.email.split('@')[0] : 'Guardian',
       text: dto.text.trim(),
     });
+  }
+
+  @Post('posts/:postId/vote')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Upvote or downvote a community post (Reddit-style toggle)' })
+  async votePost(
+    @Req() req: AuthenticatedRequest,
+    @Param('postId') postId: string,
+    @Body() dto: VotePostDto,
+  ) {
+    const post = await this.postModel.findById(postId);
+    if (!post) throw new NotFoundException('Post not found.');
+
+    const uid = req.user!.sub;
+    const up = new Set(post.upvotedBy ?? []);
+    const down = new Set(post.downvotedBy ?? []);
+
+    if (dto.direction === 'UP') {
+      down.delete(uid);
+      up.has(uid) ? up.delete(uid) : up.add(uid);
+    } else {
+      up.delete(uid);
+      down.has(uid) ? down.delete(uid) : down.add(uid);
+    }
+
+    post.upvotedBy = Array.from(up);
+    post.downvotedBy = Array.from(down);
+    post.score = post.upvotedBy.length - post.downvotedBy.length;
+    await post.save();
+    return { id: String(post._id), score: post.score };
+  }
+
+  @Post('posts/:postId/comments')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Add a threaded comment/reply to a community post' })
+  async addComment(
+    @Req() req: AuthenticatedRequest,
+    @Param('postId') postId: string,
+    @Body() dto: AddCommentDto,
+  ) {
+    const post = await this.postModel.findById(postId);
+    if (!post) throw new NotFoundException('Post not found.');
+
+    const comment = {
+      id: `${Date.now()}`,
+      authorUserId: req.user!.sub,
+      authorName: req.user!.email ? req.user!.email.split('@')[0] : 'Guardian',
+      body: dto.body.trim(),
+      createdAt: new Date(),
+    };
+    post.comments.push(comment);
+    await post.save();
+    return comment;
   }
 }
