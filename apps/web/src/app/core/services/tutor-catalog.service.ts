@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { TeachingArrangement } from '@tutorfinder/contracts';
+import { BatchSize, TeachingArrangement } from '@tutorfinder/contracts';
 
 export interface TutorCard {
   id: string;
@@ -13,7 +13,10 @@ export interface TutorCard {
   boards: string[];
   languages: string[];
   arrangements: TeachingArrangement[];
+  batchSizes: BatchSize[];
   areaLabel: string;
+  lat: number;
+  lng: number;
   distanceKm: number;
   serviceRadiusKm: number;
   startingFee: number;
@@ -53,7 +56,10 @@ const DEMO_TUTORS: TutorCard[] = [
     boards: ['CBSE', 'ICSE'],
     languages: ['English', 'Bengali', 'Hindi'],
     arrangements: [TeachingArrangement.HOME_VISIT, TeachingArrangement.TUTOR_LOCATION],
+    batchSizes: [BatchSize.SMALL_GROUP, BatchSize.MEDIUM_GROUP],
     areaLabel: 'Salt Lake Sector II (approx.)',
+    lat: 22.5867,
+    lng: 88.4171,
     distanceKm: 1.4,
     serviceRadiusKm: 6,
     startingFee: 4500,
@@ -77,9 +83,12 @@ const DEMO_TUTORS: TutorCard[] = [
     classes: ['Class 11', 'Class 12'],
     boards: ['CBSE', 'ICSE', 'IB'],
     languages: ['English', 'Hindi'],
-    arrangements: [TeachingArrangement.HOME_VISIT],
+    arrangements: [TeachingArrangement.HOME_VISIT, TeachingArrangement.TUTOR_LOCATION],
+    batchSizes: [BatchSize.SMALL_GROUP, BatchSize.LARGE_GROUP],
     areaLabel: 'Ballygunge Place (approx.)',
-    distanceKm: 2.3,
+    lat: 22.528,
+    lng: 88.3659,
+    distanceKm: 2.9,
     serviceRadiusKm: 8,
     startingFee: 6000,
     billingUnit: 'MONTHLY',
@@ -103,9 +112,12 @@ const DEMO_TUTORS: TutorCard[] = [
     boards: ['CBSE', 'ICSE', 'State Board'],
     languages: ['English', 'Bengali'],
     arrangements: [TeachingArrangement.TUTOR_LOCATION],
+    batchSizes: [BatchSize.MEDIUM_GROUP, BatchSize.LARGE_GROUP],
     areaLabel: 'New Town Action Area I (approx.)',
-    distanceKm: 3.1,
-    serviceRadiusKm: 4,
+    lat: 22.5804,
+    lng: 88.4589,
+    distanceKm: 5.1,
+    serviceRadiusKm: 6,
     startingFee: 3200,
     billingUnit: 'MONTHLY',
     ratingAverage: 4.7,
@@ -128,11 +140,14 @@ const DEMO_TUTORS: TutorCard[] = [
     boards: ['CBSE', 'ICSE'],
     languages: ['English', 'Hindi'],
     arrangements: [TeachingArrangement.HOME_VISIT, TeachingArrangement.TUTOR_LOCATION],
+    batchSizes: [BatchSize.SMALL_GROUP],
     areaLabel: 'Park Circus Area (approx.)',
-    distanceKm: 3.8,
+    lat: 22.5411,
+    lng: 88.368,
+    distanceKm: 3.6,
     serviceRadiusKm: 10,
-    startingFee: 800,
-    billingUnit: 'PER_SESSION',
+    startingFee: 2800,
+    billingUnit: 'MONTHLY',
     ratingAverage: null,
     ratingCount: 2,
     verified: true,
@@ -140,6 +155,34 @@ const DEMO_TUTORS: TutorCard[] = [
     pinTop: 34,
     pinLeft: 71,
     availableDays: ['Sat', 'Sun'],
+  },
+  {
+    id: 'tut-105',
+    initials: 'NB',
+    displayName: 'Neha Banerjee',
+    bio: 'Senior Chemistry & Biology faculty running structured large-group exam batches and doubt clinics.',
+    qualifications: ['M.Sc. Chemistry', 'B.Ed.'],
+    yearsExperience: 10,
+    subjects: ['Chemistry', 'Biology'],
+    classes: ['Class 10', 'Class 11', 'Class 12'],
+    boards: ['CBSE', 'ICSE', 'State Board'],
+    languages: ['English', 'Bengali', 'Hindi'],
+    arrangements: [TeachingArrangement.TUTOR_LOCATION],
+    batchSizes: [BatchSize.MEDIUM_GROUP, BatchSize.LARGE_GROUP],
+    areaLabel: 'Gariahat Crossing (approx.)',
+    lat: 22.5179,
+    lng: 88.3652,
+    distanceKm: 7.4,
+    serviceRadiusKm: 10,
+    startingFee: 7500,
+    billingUnit: 'MONTHLY',
+    ratingAverage: 4.9,
+    ratingCount: 24,
+    verified: true,
+    rankingScore: 88.1,
+    pinTop: 74,
+    pinLeft: 66,
+    availableDays: ['Mon', 'Wed', 'Fri', 'Sun'],
   },
 ];
 
@@ -162,9 +205,29 @@ export class TutorCatalogService {
     },
   ]);
 
-  readonly subjects = ['Mathematics', 'Physics', 'Chemistry', 'Biology', 'English', 'Computer Science'];
-  readonly classes = ['Class 1-5', 'Class 6-8', 'Class 9', 'Class 10', 'Class 11', 'Class 12'];
+  readonly subjects = [
+    'Mathematics',
+    'Physics',
+    'Chemistry',
+    'Biology',
+    'English',
+    'Computer Science',
+  ];
+  readonly classes = [
+    'Class 1-5',
+    'Class 6-8',
+    'Class 9',
+    'Class 10',
+    'Class 11',
+    'Class 12',
+  ];
   readonly boards = ['CBSE', 'ICSE', 'State Board', 'IB'];
+
+  readonly batchOptions = [
+    { value: BatchSize.SMALL_GROUP, label: 'Small group batches' },
+    { value: BatchSize.MEDIUM_GROUP, label: 'Medium group batches' },
+    { value: BatchSize.LARGE_GROUP, label: 'Large group batches' },
+  ];
 
   getById(id: string): TutorCard | undefined {
     return this.tutors().find((t) => t.id === id);
@@ -195,5 +258,19 @@ export class TutorCatalogService {
     this.enquiries.update((list) =>
       list.map((item) => (item.id === id ? { ...item, status } : item)),
     );
+  }
+
+  haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+    const toRad = (d: number) => (d * Math.PI) / 180;
+    const r = 6371;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) *
+        Math.cos(toRad(lat2)) *
+        Math.sin(dLng / 2) *
+        Math.sin(dLng / 2);
+    return Number((r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1));
   }
 }

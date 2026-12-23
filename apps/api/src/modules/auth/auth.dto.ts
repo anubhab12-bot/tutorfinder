@@ -1,12 +1,48 @@
+import { BatchSize, TeachingArrangement, UserRole } from '@tutorfinder/contracts';
+import { Type } from 'class-transformer';
 import {
+  IsArray,
+  IsBoolean,
   IsEmail,
   IsEnum,
+  IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
-import { UserRole } from '@tutorfinder/contracts';
+
+export class ChildRequirementDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  name!: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(3)
+  @Max(22)
+  age?: number;
+
+  @IsString()
+  classLevel!: string;
+
+  @IsString()
+  board!: string;
+
+  @IsArray()
+  @IsString({ each: true })
+  subjects!: string[];
+
+  @IsEnum(BatchSize)
+  preferredBatchSize!: BatchSize;
+
+  @IsEnum(TeachingArrangement)
+  preferredArrangement!: TeachingArrangement;
+}
 
 export class RegisterDto {
   @IsString()
@@ -29,6 +65,37 @@ export class RegisterDto {
 
   @IsEnum([UserRole.PARENT, UserRole.TUTOR])
   role!: UserRole.PARENT | UserRole.TUTOR;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  locality?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  defaultLat?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  defaultLng?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  locationConsentGranted?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  parentalConsentAccepted?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ChildRequirementDto)
+  children?: ChildRequirementDto[];
 }
 
 export class LoginDto {
@@ -38,6 +105,44 @@ export class LoginDto {
   @IsString()
   @MinLength(1)
   password!: string;
+}
+
+export class GoogleAuthDto {
+  @IsString()
+  @MinLength(10)
+  idToken!: string;
+
+  @IsOptional()
+  @IsEnum([UserRole.PARENT, UserRole.TUTOR])
+  role?: UserRole.PARENT | UserRole.TUTOR;
+}
+
+export class RequestOtpDto {
+  @IsString()
+  @MinLength(10)
+  @MaxLength(16)
+  phone!: string;
+}
+
+export class VerifyOtpDto {
+  @IsString()
+  @MinLength(10)
+  @MaxLength(16)
+  phone!: string;
+
+  @IsString()
+  @MinLength(6)
+  @MaxLength(6)
+  otp!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  fullName?: string;
+
+  @IsOptional()
+  @IsEnum([UserRole.PARENT, UserRole.TUTOR])
+  role?: UserRole.PARENT | UserRole.TUTOR;
 }
 
 export class RefreshTokenDto {
