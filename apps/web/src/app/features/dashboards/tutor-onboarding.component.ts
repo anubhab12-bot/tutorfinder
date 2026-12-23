@@ -549,6 +549,14 @@ export class TutorOnboardingComponent {
       availableDays: [v.availableTimeSlot],
     });
 
+    const current = this.auth.user();
+    if (current) {
+      this.auth.setSession(
+        { ...current, tutorProfileId: id },
+        this.auth.accessToken() ?? 'preview-session-token',
+      );
+    }
+
     this.router.navigate(['/tutor', id]);
   }
 }
