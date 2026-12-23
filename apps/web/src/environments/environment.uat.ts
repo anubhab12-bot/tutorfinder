@@ -3,5 +3,5 @@ export const environment = {
   production: false,
   apiBaseUrl: 'https://tutorfinder-api-ov72.onrender.com/api/v1',
   googleMapsApiKey: '',
-  googleClientId: '',
+  googleClientId: '715344222122-ahgs8o100etav52tal4ph5836b4utgih.apps.googleusercontent.com',
 };
