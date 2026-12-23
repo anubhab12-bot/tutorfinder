@@ -91,15 +91,25 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
                 </label>
               </div>
 
-              <label>
-                <span>Schooling / Highest qualification</span>
-                <select formControlName="schooling" class="field">
-                  <option value="">Select qualification</option>
-                  @for (q of qualificationOptions; track q) {
-                    <option [value]="q">{{ q }}</option>
-                  }
-                </select>
-              </label>
+              <div class="two-col">
+                <label>
+                  <span>Schooling / Institution name</span>
+                  <input
+                    formControlName="schooling"
+                    class="field"
+                    placeholder="e.g. St. Xavier's, DPS, Calcutta University"
+                  />
+                </label>
+                <label>
+                  <span>Highest qualification</span>
+                  <select formControlName="qualification" class="field">
+                    <option value="">Select qualification</option>
+                    @for (q of qualificationOptions; track q) {
+                      <option [value]="q">{{ q }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
 
               <div class="two-col">
                 <label>
@@ -426,6 +436,7 @@ export class TutorOnboardingComponent {
     displayName: [this.auth.user()?.fullName ?? '', Validators.required],
     yearsExperience: [0, Validators.required],
     schooling: ['', Validators.required],
+    qualification: ['', Validators.required],
     commitment: [TutorCommitment.FULL_TIME, Validators.required],
     partTimeOccupation: [TutorOccupation.ASPIRANT_STUDENT],
     customJobTitle: [''],
@@ -612,7 +623,7 @@ export class TutorOnboardingComponent {
         initials: initials || 'NT',
         displayName: name,
         bio: v.bio.trim() || `Verified tutor offering ${v.subjects} for ${v.classes}.`,
-        qualifications: [v.schooling.trim()].filter(Boolean),
+        qualifications: [v.qualification.trim()].filter(Boolean),
         yearsExperience: Number(v.yearsExperience) || 0,
         subjects,
         classes,
@@ -660,7 +671,7 @@ export class TutorOnboardingComponent {
         displayName: name,
         bio: v.bio.trim() || `Verified tutor offering ${v.subjects} for ${v.classes}.`,
         schooling: v.schooling.trim(),
-        qualifications: [v.schooling.trim()].filter(Boolean),
+        qualifications: [v.qualification.trim()].filter(Boolean),
         yearsExperience: Number(v.yearsExperience) || 0,
         commitment: v.commitment,
         partTimeOccupation:
