@@ -214,7 +214,7 @@ export class TutorCatalogService {
     lng: 88.3639,
   });
 
-  readonly tutors = signal<TutorCard[]>(this.buildAround(22.5726, 88.3639));
+  readonly tutors = signal<TutorCard[]>(this.mergeCustomTutors(this.buildAround(22.5726, 88.3639)));
   readonly favourites = signal<string[]>(['tut-101']);
   readonly enquiries = signal<EnquiryRecord[]>([
     {
@@ -257,7 +257,23 @@ export class TutorCatalogService {
 
   setSearchCenter(lat: number, lng: number): void {
     this.centerCoords.set({ lat, lng });
-    this.tutors.set(this.buildAround(lat, lng));
+    this.tutors.set(this.mergeCustomTutors(this.buildAround(lat, lng)));
+  }
+
+  private loadCustomTutors(): TutorCard[] {
+    if (typeof localStorage === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem('tf_custom_tutors');
+      return raw ? (JSON.parse(raw) as TutorCard[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private mergeCustomTutors(base: TutorCard[]): TutorCard[] {
+    const custom = this.loadCustomTutors();
+    const ids = new Set(custom.map((t) => t.id));
+    return [...custom, ...base.filter((t) => !ids.has(t.id))];
   }
 
   private buildAround(centerLat: number, centerLng: number): TutorCard[] {
@@ -280,6 +296,17 @@ export class TutorCatalogService {
   }
 
   addApprovedTutor(tutor: TutorCard): void {
+    const custom = [
+      tutor,
+      ...this.loadCustomTutors().filter((t) => t.id !== tutor.id),
+    ];
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('tf_custom_tutors', JSON.stringify(custom));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
     this.tutors.update((list) => [
       tutor,
       ...list.filter((t) => t.id !== tutor.id),

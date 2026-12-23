@@ -12,6 +12,7 @@ export interface AuthUser {
   city?: string;
   state?: string;
   pincode?: string;
+  tutorProfileId?: string;
   defaultLat?: number | null;
   defaultLng?: number | null;
   locationConsentGranted?: boolean;
