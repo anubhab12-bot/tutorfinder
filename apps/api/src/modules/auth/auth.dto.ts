@@ -1,4 +1,9 @@
-import { BatchSize, TeachingArrangement, UserRole } from '@tutorfinder/contracts';
+import {
+  BatchSize,
+  ChildGender,
+  TeachingArrangement,
+  UserRole,
+} from '@tutorfinder/contracts';
 import { Type } from 'class-transformer';
 import {
   IsArray,
@@ -26,6 +31,17 @@ export class ChildRequirementDto {
   @Min(3)
   @Max(22)
   age?: number;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(160)
+  schoolName!: string;
+
+  @IsEnum(ChildGender)
+  gender!: ChildGender;
+
+  @IsBoolean()
+  okWithCoEdBatch!: boolean;
 
   @IsString()
   classLevel!: string;

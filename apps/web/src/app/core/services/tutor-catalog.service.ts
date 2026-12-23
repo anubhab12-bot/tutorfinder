@@ -14,6 +14,7 @@ export interface TutorCard {
   languages: string[];
   arrangements: TeachingArrangement[];
   batchSizes: BatchSize[];
+  supportsSingleGenderBatch: boolean;
   areaLabel: string;
   lat: number;
   lng: number;
@@ -61,6 +62,7 @@ const TUTOR_SEEDS: TutorSeed[] = [
     languages: ['English', 'Bengali', 'Hindi'],
     arrangements: [TeachingArrangement.HOME_VISIT, TeachingArrangement.TUTOR_LOCATION],
     batchSizes: [BatchSize.SMALL_GROUP, BatchSize.MEDIUM_GROUP],
+    supportsSingleGenderBatch: true,
     areaLabel: 'Nearby locality (approx.)',
     dLat: 0.009,
     dLng: 0.008,
@@ -86,6 +88,7 @@ const TUTOR_SEEDS: TutorSeed[] = [
     languages: ['English', 'Hindi'],
     arrangements: [TeachingArrangement.HOME_VISIT, TeachingArrangement.TUTOR_LOCATION],
     batchSizes: [BatchSize.SMALL_GROUP, BatchSize.LARGE_GROUP],
+    supportsSingleGenderBatch: false,
     areaLabel: 'Nearby locality (approx.)',
     dLat: -0.015,
     dLng: 0.014,
@@ -111,6 +114,7 @@ const TUTOR_SEEDS: TutorSeed[] = [
     languages: ['English', 'Bengali'],
     arrangements: [TeachingArrangement.TUTOR_LOCATION],
     batchSizes: [BatchSize.MEDIUM_GROUP, BatchSize.LARGE_GROUP],
+    supportsSingleGenderBatch: true,
     areaLabel: 'Nearby locality (approx.)',
     dLat: 0.022,
     dLng: -0.026,
@@ -136,6 +140,7 @@ const TUTOR_SEEDS: TutorSeed[] = [
     languages: ['English', 'Hindi'],
     arrangements: [TeachingArrangement.HOME_VISIT, TeachingArrangement.TUTOR_LOCATION],
     batchSizes: [BatchSize.SMALL_GROUP],
+    supportsSingleGenderBatch: false,
     areaLabel: 'Nearby locality (approx.)',
     dLat: -0.008,
     dLng: -0.017,
@@ -161,6 +166,7 @@ const TUTOR_SEEDS: TutorSeed[] = [
     languages: ['English', 'Bengali', 'Hindi'],
     arrangements: [TeachingArrangement.TUTOR_LOCATION],
     batchSizes: [BatchSize.MEDIUM_GROUP, BatchSize.LARGE_GROUP],
+    supportsSingleGenderBatch: true,
     areaLabel: 'Nearby locality (approx.)',
     dLat: -0.038,
     dLng: -0.032,
@@ -186,6 +192,7 @@ const TUTOR_SEEDS: TutorSeed[] = [
     languages: ['English', 'Hindi'],
     arrangements: [TeachingArrangement.HOME_VISIT, TeachingArrangement.TUTOR_LOCATION],
     batchSizes: [BatchSize.SMALL_GROUP, BatchSize.MEDIUM_GROUP],
+    supportsSingleGenderBatch: true,
     areaLabel: 'Nearby locality (approx.)',
     dLat: 0.005,
     dLng: -0.007,
