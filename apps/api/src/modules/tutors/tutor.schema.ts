@@ -1,7 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import {
+  BatchGenderMode,
   BatchSize,
   TeachingArrangement,
+  TutorCommitment,
+  TutorOccupation,
   TutorProfileStatus,
 } from '@tutorfinder/contracts';
 import { Document } from 'mongoose';
@@ -53,8 +56,23 @@ export class TutorProfileEntity {
   @Prop({ default: '', maxlength: 1500 })
   bio!: string;
 
+  @Prop({ default: '', trim: true, maxlength: 200 })
+  schooling!: string;
+
   @Prop({ type: [String], default: [] })
   qualifications!: string[];
+
+  @Prop({ enum: TutorCommitment, default: TutorCommitment.FULL_TIME })
+  commitment!: TutorCommitment;
+
+  @Prop({ type: String, enum: TutorOccupation, default: null })
+  partTimeOccupation?: TutorOccupation | null;
+
+  @Prop({ default: '', trim: true, maxlength: 120 })
+  customJobTitle!: string;
+
+  @Prop({ default: '', trim: true, maxlength: 500 })
+  profilePhotoUrl!: string;
 
   @Prop({ default: 0, min: 0, max: 60 })
   yearsExperience!: number;
@@ -76,6 +94,12 @@ export class TutorProfileEntity {
 
   @Prop({ type: [String], enum: BatchSize, default: [BatchSize.SMALL_GROUP] })
   batchSizes!: BatchSize[];
+
+  @Prop({ enum: BatchGenderMode, default: BatchGenderMode.CO_ED })
+  batchGenderMode!: BatchGenderMode;
+
+  @Prop({ type: [String], default: [] })
+  availableTimeSlots!: string[];
 
   @Prop({ type: [TutorFeeEntry], default: [] })
   fees!: TutorFeeEntry[];
