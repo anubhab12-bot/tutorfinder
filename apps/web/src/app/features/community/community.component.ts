@@ -1,5 +1,6 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CommunityCategory } from '@tutorfinder/contracts';
 import { AuthStore } from '../../core/services/auth.store';
 
@@ -40,353 +41,359 @@ interface ChatMessage {
   senderName: string;
   text: string;
   time: string;
-  isMine: boolean;
 }
 
 @Component({
   selector: 'tf-community',
   standalone: true,
-  imports: [FormsModule, ReactiveFormsModule],
+  imports: [FormsModule, ReactiveFormsModule, RouterLink],
   template: `
     <section class="wrap page">
-      <div class="page-head">
-        <div>
-          <h1>Guardian Community</h1>
-          <p class="muted">
-            Reddit-style referrals, upvotes &amp; threaded replies — plus live group chat with parents.
-          </p>
+      @if (!routeCommunityId()) {
+        <!-- FULL-PAGE COMMUNITY DIRECTORY -->
+        <div class="page-head">
+          <div>
+            <h1>Guardian Community</h1>
+            <p class="muted">
+              Browse school tutor groups, join referral circles, and open any community page.
+            </p>
+          </div>
+          <button type="button" class="btn btn-primary" (click)="showCreate.set(!showCreate())">
+            {{ showCreate() ? 'Close' : '+ Create Community' }}
+          </button>
         </div>
-        <button type="button" class="btn btn-primary" (click)="showCreate.set(!showCreate())">
-          {{ showCreate() ? 'Close' : '+ Create Community' }}
-        </button>
-      </div>
 
-      <div class="privacy-note">
-        <strong>Child safety rule:</strong> Never share a child's full name, phone number, photo, or exact home address in public group chats or posts.
-      </div>
+        <div class="privacy-note">
+          <strong>Child safety rule:</strong> Never share a child's full name, phone number, photo, or exact home address in public community pages.
+        </div>
 
-      @if (showCreate()) {
-        <form [formGroup]="createForm" (ngSubmit)="createCommunity()" class="card create-card">
-          <h2>Create a new community</h2>
-          <div class="two-col">
+        @if (showCreate()) {
+          <form [formGroup]="createForm" (ngSubmit)="createCommunity()" class="card create-card">
+            <h2>Create a new community</h2>
+            <div class="two-col">
+              <label>
+                <span>Community name</span>
+                <input formControlName="name" class="field" placeholder="e.g. DPS Class 10 Maths Parents" />
+              </label>
+              <label>
+                <span>Category</span>
+                <select formControlName="category" class="field">
+                  @for (c of categories; track c.value) {
+                    <option [value]="c.value">{{ c.label }}</option>
+                  }
+                </select>
+              </label>
+            </div>
+            <div class="two-col">
+              <label>
+                <span>School name (optional)</span>
+                <input formControlName="schoolName" class="field" placeholder="e.g. Delhi Public School" />
+              </label>
+              <label>
+                <span>Locality / Area</span>
+                <input formControlName="locality" class="field" placeholder="e.g. Salt Lake / Indiranagar" />
+              </label>
+            </div>
             <label>
-              <span>Community name</span>
-              <input formControlName="name" class="field" placeholder="e.g. DPS Class 10 Maths Parents" />
+              <span>Purpose / Guidelines</span>
+              <textarea formControlName="description" rows="2" class="field" placeholder="Describe what parents will discuss or refer here..."></textarea>
             </label>
-            <label>
-              <span>Category</span>
-              <select formControlName="category" class="field">
-                @for (c of categories; track c.value) {
-                  <option [value]="c.value">{{ c.label }}</option>
-                }
-              </select>
-            </label>
-          </div>
-          <div class="two-col">
-            <label>
-              <span>School name (optional)</span>
-              <input formControlName="schoolName" class="field" placeholder="e.g. Delhi Public School" />
-            </label>
-            <label>
-              <span>Locality / Area</span>
-              <input formControlName="locality" class="field" placeholder="e.g. Salt Lake / Indiranagar" />
-            </label>
-          </div>
-          <label>
-            <span>Purpose / Guidelines</span>
-            <textarea formControlName="description" rows="2" class="field" placeholder="Describe what parents will discuss or refer here..."></textarea>
-          </label>
-          <button type="submit" class="btn btn-primary" [disabled]="createForm.invalid">
-            Publish Community
-          </button>
-        </form>
-      }
-
-      <div class="toolbar">
-        <input
-          class="field search"
-          [ngModel]="searchQuery()"
-          (ngModelChange)="searchQuery.set($event)"
-          placeholder="Search by school, locality, or group name..."
-        />
-        <div class="chip-row">
-          <button type="button" class="chip" [class.active]="categoryFilter() === ''" (click)="categoryFilter.set('')">
-            All Groups
-          </button>
-          @for (c of categories; track c.value) {
-            <button
-              type="button"
-              class="chip"
-              [class.active]="categoryFilter() === c.value"
-              (click)="categoryFilter.set(c.value)"
-            >
-              {{ c.label }}
+            <button type="submit" class="btn btn-primary" [disabled]="createForm.invalid">
+              Publish Community
             </button>
-          }
-        </div>
-      </div>
+          </form>
+        }
 
-      <div class="community-layout">
-        <div class="group-list">
+        <div class="toolbar">
+          <input
+            class="field search"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)"
+            placeholder="Search by school, locality, or group name..."
+          />
+          <div class="chip-row">
+            <button type="button" class="chip" [class.active]="categoryFilter() === ''" (click)="categoryFilter.set('')">
+              All Groups
+            </button>
+            @for (c of categories; track c.value) {
+              <button
+                type="button"
+                class="chip"
+                [class.active]="categoryFilter() === c.value"
+                (click)="categoryFilter.set(c.value)"
+              >
+                {{ c.label }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="directory-grid">
           @for (g of filteredCommunities(); track g.id) {
-            <article
-              class="card group-card"
-              [class.active]="selectedCommunityId() === g.id"
-              (click)="selectedCommunityId.set(g.id)"
-            >
+            <article class="card group-card">
               <div class="group-top">
                 <span class="pill">{{ categoryLabel(g.category) }}</span>
                 <span class="muted small">{{ g.memberCount }} members</span>
               </div>
-              <h3>{{ g.name }}</h3>
+              <h2>
+                <a [routerLink]="['/community', g.id]" class="group-link">{{ g.name }}</a>
+              </h2>
               <p class="muted small">
                 @if (g.schoolName) { {{ g.schoolName }} · } {{ g.locality || 'All areas' }}
               </p>
               <p class="desc">{{ g.description }}</p>
-              <button
-                type="button"
-                class="btn"
-                [class.btn-outline]="g.joined"
-                [class.btn-primary]="!g.joined"
-                (click)="$event.stopPropagation(); toggleJoin(g.id)"
-              >
-                {{ g.joined ? 'Joined' : 'Join Group' }}
-              </button>
+              <div class="card-actions">
+                <a [routerLink]="['/community', g.id]" class="btn btn-primary">Open Page</a>
+                <button type="button" class="btn btn-outline" (click)="toggleJoin(g.id)">
+                  {{ g.joined ? 'Joined' : 'Join Group' }}
+                </button>
+              </div>
             </article>
           }
         </div>
+      } @else if (activeCommunity()) {
+        <!-- DEDICATED FULL-PAGE COMMUNITY VIEW (NO BUBBLES) -->
+        <a routerLink="/community" class="back-link">← All Communities</a>
 
-        <aside class="card feed-col">
-          @if (activeCommunity()) {
-            <div class="panel-head">
-              <div>
-                <h2>{{ activeCommunity()!.name }}</h2>
-                <p class="muted small">
-                  <span class="live-dot"></span> {{ activeCommunity()!.memberCount }} members · active now
-                </p>
-              </div>
-              <div class="tab-switch" role="tablist">
-                <button type="button" [class.active]="activeTab() === 'all'" (click)="activeTab.set('all')">
-                  All Posts
-                </button>
-                <button type="button" [class.active]="activeTab() === 'posts'" (click)="activeTab.set('posts')">
-                  Group Posts
-                </button>
-                <button type="button" [class.active]="activeTab() === 'chat'" (click)="activeTab.set('chat')">
-                  Group Chat
-                </button>
-              </div>
+        <header class="card community-banner">
+          <div>
+            <span class="pill">{{ categoryLabel(activeCommunity()!.category) }}</span>
+            <h1>{{ activeCommunity()!.name }}</h1>
+            <p class="muted">
+              @if (activeCommunity()!.schoolName) { {{ activeCommunity()!.schoolName }} · }
+              {{ activeCommunity()!.locality || 'All areas' }} ·
+              <span class="live-dot"></span> {{ activeCommunity()!.memberCount }} members
+            </p>
+            <p class="desc">{{ activeCommunity()!.description }}</p>
+          </div>
+          <button
+            type="button"
+            class="btn"
+            [class.btn-outline]="activeCommunity()!.joined"
+            [class.btn-primary]="!activeCommunity()!.joined"
+            (click)="toggleJoin(activeCommunity()!.id)"
+          >
+            {{ activeCommunity()!.joined ? 'Joined' : 'Join Community' }}
+          </button>
+        </header>
+
+        <div class="tab-bar" role="tablist">
+          <button type="button" [class.active]="activeTab() === 'posts'" (click)="activeTab.set('posts')">
+            Posts &amp; Referrals
+          </button>
+          <button type="button" [class.active]="activeTab() === 'chat'" (click)="activeTab.set('chat')">
+            Live Discussion
+          </button>
+        </div>
+
+        @if (activeTab() === 'posts') {
+          <div class="card full-section">
+            <div class="sort-bar">
+              <span class="muted small">Sort posts:</span>
+              <button type="button" class="sort-btn" [class.active]="postSort() === 'hot'" (click)="postSort.set('hot')">Hot</button>
+              <button type="button" class="sort-btn" [class.active]="postSort() === 'new'" (click)="postSort.set('new')">New</button>
+              <button type="button" class="sort-btn" [class.active]="postSort() === 'top'" (click)="postSort.set('top')">Top</button>
             </div>
 
-            @if (activeTab() === 'chat') {
-              <div class="chat-box" role="log" aria-label="Community group chat">
-                @for (m of activeMessages(); track m.id) {
-                  <div class="bubble" [class.mine]="m.isMine">
-                    <div class="bubble-meta">
-                      <strong>{{ m.isMine ? 'You' : m.senderName }}</strong>
-                      <span>{{ m.time }}</span>
+            <form [formGroup]="postForm" (ngSubmit)="submitPost()" class="post-form">
+              <div class="two-col">
+                <select formControlName="postType" class="field">
+                  <option value="REFERRAL">Tutor Referral</option>
+                  <option value="DISCUSSION">Discussion</option>
+                  <option value="QUESTION">Question</option>
+                  <option value="FEEDBACK">Feedback</option>
+                </select>
+                <button type="submit" class="btn btn-primary" [disabled]="postForm.invalid">
+                  Publish Post
+                </button>
+              </div>
+              <textarea
+                formControlName="body"
+                rows="3"
+                class="field"
+                placeholder="Write a detailed referral, question, or discussion post (no child PII)..."
+              ></textarea>
+            </form>
+
+            <div class="posts">
+              @for (p of displayedPosts(); track p.id) {
+                <article class="reddit-post">
+                  <div class="vote-col">
+                    <button type="button" class="vote-btn" [class.up]="p.userVote === 1" (click)="vote(p.id, 1)">▲</button>
+                    <strong>{{ p.score }}</strong>
+                    <button type="button" class="vote-btn" [class.down]="p.userVote === -1" (click)="vote(p.id, -1)">▼</button>
+                  </div>
+
+                  <div class="post-content">
+                    <div class="post-meta">
+                      <strong>{{ p.authorName }}</strong>
+                      <span class="tag">{{ p.postType }}</span>
+                      <span class="muted small">{{ p.createdAt }}</span>
+                    </div>
+                    <p class="post-body">{{ p.body }}</p>
+
+                    <div class="action-bar">
+                      <button type="button" class="act-btn" (click)="toggleComments(p.id)">
+                        {{ p.comments.length }} Replies
+                      </button>
+                      <button type="button" class="act-btn" (click)="flagPost(p.id)">
+                        {{ p.flagged ? 'Reported' : 'Report' }}
+                      </button>
+                    </div>
+
+                    @if (expandedPostId() === p.id) {
+                      <div class="comments-box">
+                        @for (c of p.comments; track c.id) {
+                          <div class="comment">
+                            <span class="c-meta"><strong>{{ c.authorName }}</strong> · {{ c.createdAt }}</span>
+                            <p>{{ c.body }}</p>
+                          </div>
+                        }
+                        <form class="reply-row" (ngSubmit)="addComment(p.id)">
+                          <input
+                            class="field"
+                            [(ngModel)]="commentDraft"
+                            [name]="'reply-' + p.id"
+                            placeholder="Write a reply..."
+                            autocomplete="off"
+                          />
+                          <button type="submit" class="btn btn-outline" [disabled]="!commentDraft.trim()">
+                            Reply
+                          </button>
+                        </form>
+                      </div>
+                    }
+                  </div>
+                </article>
+              }
+            </div>
+          </div>
+        } @else {
+          <!-- FLAT FULL-WIDTH DISCUSSION STREAM (NO CHAT BUBBLES) -->
+          <div class="card full-section">
+            <div class="stream" role="log" aria-label="Community live discussion">
+              @for (m of activeMessages(); track m.id) {
+                <article class="stream-row">
+                  <div class="avatar">{{ m.senderName.charAt(0).toUpperCase() }}</div>
+                  <div class="stream-body">
+                    <div class="stream-meta">
+                      <strong>{{ m.senderName }}</strong>
+                      <span class="muted small">{{ m.time }}</span>
                     </div>
                     <p>{{ m.text }}</p>
                   </div>
-                }
-                @if (activeMessages().length === 0) {
-                  <p class="muted small empty-msg">No messages yet. Say hello to start the group chat!</p>
-                }
-              </div>
+                </article>
+              }
+              @if (activeMessages().length === 0) {
+                <p class="muted small">No messages yet. Start the discussion below!</p>
+              }
+            </div>
 
-              <form class="chat-input" (ngSubmit)="sendChat()">
-                <input
-                  class="field"
-                  [(ngModel)]="chatDraft"
-                  name="chatDraft"
-                  placeholder="Message the group..."
-                  autocomplete="off"
-                />
-                <button type="submit" class="btn btn-primary" [disabled]="!chatDraft.trim()">
-                  Send
-                </button>
-              </form>
-            } @else {
-              <div class="sort-bar">
-                <span class="muted small">Sort feed:</span>
-                <button type="button" class="sort-btn" [class.active]="postSort() === 'hot'" (click)="postSort.set('hot')">Hot</button>
-                <button type="button" class="sort-btn" [class.active]="postSort() === 'new'" (click)="postSort.set('new')">New</button>
-                <button type="button" class="sort-btn" [class.active]="postSort() === 'top'" (click)="postSort.set('top')">Top</button>
-              </div>
-
-              <form [formGroup]="postForm" (ngSubmit)="submitPost()" class="post-form">
-                <div class="two-col">
-                  <select formControlName="postType" class="field">
-                    <option value="REFERRAL">Tutor Referral</option>
-                    <option value="DISCUSSION">Discussion</option>
-                    <option value="QUESTION">Question</option>
-                    <option value="FEEDBACK">Feedback</option>
-                  </select>
-                  <button type="submit" class="btn btn-primary" [disabled]="postForm.invalid">
-                    Publish Post
-                  </button>
-                </div>
-                <textarea
-                  formControlName="body"
-                  rows="2"
-                  class="field"
-                  placeholder="Share a tutor referral, ask a question, or start a discussion..."
-                ></textarea>
-              </form>
-
-              <div class="posts">
-                @for (p of displayedPosts(); track p.id) {
-                  <article class="reddit-post">
-                    <div class="vote-col">
-                      <button
-                        type="button"
-                        class="vote-btn"
-                        [class.up]="p.userVote === 1"
-                        aria-label="Upvote"
-                        (click)="vote(p.id, 1)"
-                      >
-                        ▲
-                      </button>
-                      <strong>{{ p.score }}</strong>
-                      <button
-                        type="button"
-                        class="vote-btn"
-                        [class.down]="p.userVote === -1"
-                        aria-label="Downvote"
-                        (click)="vote(p.id, -1)"
-                      >
-                        ▼
-                      </button>
-                    </div>
-
-                    <div class="post-content">
-                      <div class="post-meta">
-                        <strong>{{ p.authorName }}</strong>
-                        <span class="tag">{{ p.postType }}</span>
-                        @if (activeTab() === 'all') {
-                          <span class="group-badge">{{ communityName(p.communityId) }}</span>
-                        }
-                        <span class="muted small">{{ p.createdAt }}</span>
-                      </div>
-                      <p class="post-body">{{ p.body }}</p>
-
-                      <div class="action-bar">
-                        <button type="button" class="act-btn" (click)="toggleComments(p.id)">
-                          {{ p.comments.length }} Replies
-                        </button>
-                        <button type="button" class="act-btn" (click)="flagPost(p.id)">
-                          {{ p.flagged ? 'Reported' : 'Report' }}
-                        </button>
-                      </div>
-
-                      @if (expandedPostId() === p.id) {
-                        <div class="comments-box">
-                          @for (c of p.comments; track c.id) {
-                            <div class="comment">
-                              <span class="c-meta"><strong>{{ c.authorName }}</strong> · {{ c.createdAt }}</span>
-                              <p>{{ c.body }}</p>
-                            </div>
-                          }
-                          <form class="reply-row" (ngSubmit)="addComment(p.id)">
-                            <input
-                              class="field"
-                              [(ngModel)]="commentDraft"
-                              [name]="'reply-' + p.id"
-                              placeholder="Write a reply..."
-                              autocomplete="off"
-                            />
-                            <button type="submit" class="btn btn-outline" [disabled]="!commentDraft.trim()">
-                              Reply
-                            </button>
-                          </form>
-                        </div>
-                      }
-                    </div>
-                  </article>
-                }
-              </div>
-            }
-          }
-        </aside>
-      </div>
+            <form class="chat-input" (ngSubmit)="sendChat()">
+              <input
+                class="field"
+                [(ngModel)]="chatDraft"
+                name="chatDraft"
+                placeholder="Write a message to this community..."
+                autocomplete="off"
+              />
+              <button type="submit" class="btn btn-primary" [disabled]="!chatDraft.trim()">
+                Post Message
+              </button>
+            </form>
+          </div>
+        }
+      } @else {
+        <div class="card">
+          <h1>Community not found</h1>
+          <a routerLink="/community" class="btn btn-outline">← Back to Communities</a>
+        </div>
+      }
     </section>
   `,
   styles: `
     .page { padding: 28px 0 48px; display: grid; gap: 16px; }
     .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
-    .page-head h1 { font-size: 30px; }
+    .page-head h1, .community-banner h1 { font-size: 30px; margin: 6px 0 4px; }
     .page-head p { margin: 4px 0 0; }
     .privacy-note { background: var(--purple-soft); border: 1px solid #d7d2ff; color: #362e94; padding: 11px 14px; border-radius: 12px; font-size: 12px; }
-    .create-card { display: grid; gap: 12px; }
+    .create-card, .full-section { display: grid; gap: 14px; }
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; }
     .field { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--white); color: var(--ink); }
     .toolbar { display: grid; gap: 10px; }
-    .search { max-width: 420px; }
+    .search { max-width: 440px; }
     .chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
     .chip { border: 1px solid var(--line); background: var(--white); padding: 7px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .chip.active { background: var(--purple); color: var(--white); border-color: var(--purple); }
-    .community-layout { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 18px; align-items: start; }
-    .group-list { display: grid; gap: 12px; }
-    .group-card { cursor: pointer; display: grid; gap: 8px; }
-    .group-card.active { border-color: var(--purple); box-shadow: 0 8px 24px rgba(88, 72, 232, 0.1); }
+    .directory-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+    .group-card { display: grid; gap: 10px; }
     .group-top { display: flex; justify-content: space-between; align-items: center; }
-    .group-card h3 { font-size: 17px; }
+    .group-link { color: var(--ink); }
+    .group-link:hover { color: var(--purple); }
+    .card-actions { display: flex; gap: 10px; margin-top: 4px; }
     .desc { margin: 0; font-size: 13px; color: var(--muted); }
-    .pill { background: var(--purple-soft); color: var(--purple); font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 20px; }
-    .feed-col { display: grid; gap: 12px; position: sticky; top: 88px; }
-    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
-    .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 4px; }
-    .tab-switch { display: flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 10px; }
-    .tab-switch button { border: 0; background: transparent; padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; }
-    .tab-switch button.active { background: var(--white); color: var(--purple); box-shadow: 0 2px 6px rgba(23, 25, 45, 0.06); }
+    .back-link { color: var(--purple); font-weight: 700; font-size: 13px; width: fit-content; }
+    .community-banner { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+    .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin: 0 3px; }
+    .tab-bar { display: flex; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+    .tab-bar button { border: 0; background: transparent; padding: 9px 16px; border-radius: 10px; font-weight: 700; color: var(--muted); cursor: pointer; }
+    .tab-bar button.active { background: var(--purple-soft); color: var(--purple); }
     .sort-bar { display: flex; align-items: center; gap: 8px; }
-    .sort-btn { border: 1px solid var(--line); background: var(--white); padding: 4px 10px; border-radius: 16px; font-size: 11px; font-weight: 700; cursor: pointer; color: var(--muted); }
+    .sort-btn { border: 1px solid var(--line); background: var(--white); padding: 5px 12px; border-radius: 16px; font-size: 12px; font-weight: 700; cursor: pointer; color: var(--muted); }
     .sort-btn.active { background: var(--purple-soft); color: var(--purple); border-color: #c9c3ff; }
-    .chat-box { display: grid; gap: 10px; max-height: 360px; overflow-y: auto; padding: 10px; background: var(--bg); border-radius: 12px; border: 1px solid var(--line); }
-    .bubble { max-width: 82%; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; justify-self: start; }
-    .bubble.mine { background: var(--purple); color: var(--white); border-color: var(--purple); justify-self: end; }
-    .bubble p { margin: 4px 0 0; font-size: 13px; }
-    .bubble-meta { display: flex; gap: 8px; align-items: center; font-size: 11px; opacity: 0.82; }
-    .empty-msg { text-align: center; padding: 24px 0; }
-    .chat-input { display: flex; gap: 8px; }
-    .post-form { display: grid; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
-    .posts { display: grid; gap: 12px; max-height: 480px; overflow-y: auto; }
-    .reddit-post { display: grid; grid-template-columns: 44px 1fr; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--bg); }
+    .post-form { display: grid; gap: 10px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+    .posts { display: grid; gap: 12px; }
+    .reddit-post { display: grid; grid-template-columns: 44px 1fr; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--bg); }
     .vote-col { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; }
     .vote-btn { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: 6px; }
     .vote-btn.up { color: var(--purple); background: var(--purple-soft); }
     .vote-btn.down { color: var(--danger); background: var(--danger-soft); }
     .post-content { display: grid; gap: 6px; }
     .post-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .post-body { margin: 0; font-size: 13px; line-height: 1.5; }
-    .action-bar { display: flex; gap: 12px; }
+    .post-body { margin: 0; font-size: 14px; line-height: 1.55; }
+    .action-bar { display: flex; gap: 14px; }
     .act-btn { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer; padding: 2px 0; }
     .act-btn:hover { color: var(--purple); }
     .comments-box { margin-top: 6px; border-left: 2px solid #d5d0ff; padding-left: 12px; display: grid; gap: 8px; }
-    .comment p { margin: 2px 0 0; font-size: 12px; }
+    .comment p { margin: 2px 0 0; font-size: 13px; }
     .c-meta { font-size: 11px; color: var(--muted); }
-    .reply-row { display: flex; gap: 8px; }
+    .reply-row, .chat-input { display: flex; gap: 10px; }
+    .stream { display: grid; }
+    .stream-row { display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .stream-row:last-child { border-bottom: 0; }
+    .avatar { width: 36px; height: 36px; border-radius: 10px; background: var(--purple-soft); color: var(--purple); display: grid; place-items: center; font-weight: 800; flex-shrink: 0; }
+    .stream-body { display: grid; gap: 3px; }
+    .stream-body p { margin: 0; font-size: 14px; }
+    .stream-meta { display: flex; gap: 8px; align-items: center; }
+    .pill { display: inline-block; background: var(--purple-soft); color: var(--purple); font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 20px; }
     .tag { background: var(--green-soft); color: var(--green); font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 20px; }
-    .group-badge { background: var(--purple-soft); color: var(--purple); font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 20px; }
     .small { font-size: 12px; margin: 0; }
     .muted { color: var(--muted); }
-    @media (max-width: 900px) { .community-layout, .two-col { grid-template-columns: 1fr; } .feed-col { position: static; } }
+    @media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
   `,
 })
-export class CommunityComponent {
+export class CommunityComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthStore);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
+  readonly routeCommunityId = signal<string | null>(null);
   readonly showCreate = signal(false);
   readonly searchQuery = signal('');
   readonly categoryFilter = signal('');
-  readonly selectedCommunityId = signal('comm-1');
-  readonly activeTab = signal<'chat' | 'posts' | 'all'>('all');
+  readonly activeTab = signal<'posts' | 'chat'>('posts');
   readonly postSort = signal<'hot' | 'new' | 'top'>('hot');
   readonly expandedPostId = signal<string | null>('p-1');
   chatDraft = '';
   commentDraft = '';
+
+  ngOnInit(): void {
+    this.route.paramMap.subscribe((params) => {
+      this.routeCommunityId.set(params.get('id'));
+    });
+  }
 
   readonly categories = [
     { value: CommunityCategory.SCHOOL_GROUP, label: 'School Group' },
@@ -469,7 +476,6 @@ export class CommunityComponent {
       senderName: 'Rituparna M.',
       text: 'Hi everyone! Has anyone started board revision batches yet?',
       time: '10:15 AM',
-      isMine: false,
     },
     {
       id: 'm-2',
@@ -477,7 +483,6 @@ export class CommunityComponent {
       senderName: 'Debashish S.',
       text: 'Yes, we found a small-group Maths tutor nearby for evening slots (5–8 PM). Happy to share the profile link!',
       time: '10:22 AM',
-      isMine: false,
     },
   ]);
 
@@ -508,14 +513,12 @@ export class CommunityComponent {
   });
 
   readonly activeCommunity = computed(() =>
-    this.communities().find((c) => c.id === this.selectedCommunityId()) ?? null,
+    this.communities().find((c) => c.id === this.routeCommunityId()) ?? null,
   );
 
   readonly displayedPosts = computed(() => {
-    const base =
-      this.activeTab() === 'all'
-        ? this.posts()
-        : this.posts().filter((p) => p.communityId === this.selectedCommunityId());
+    const id = this.routeCommunityId();
+    const base = this.posts().filter((p) => p.communityId === id);
     const sort = this.postSort();
     return [...base].sort((a, b) => {
       if (sort === 'new') return b.createdAt.localeCompare(a.createdAt);
@@ -525,12 +528,8 @@ export class CommunityComponent {
   });
 
   readonly activeMessages = computed(() =>
-    this.messages().filter((m) => m.communityId === this.selectedCommunityId()),
+    this.messages().filter((m) => m.communityId === this.routeCommunityId()),
   );
-
-  communityName(id: string): string {
-    return this.communities().find((c) => c.id === id)?.name ?? 'Community';
-  }
 
   categoryLabel(cat: CommunityCategory): string {
     return this.categories.find((c) => c.value === cat)?.label ?? cat;
@@ -593,7 +592,6 @@ export class CommunityComponent {
       { id, ...v, memberCount: 1, joined: true },
       ...list,
     ]);
-    this.selectedCommunityId.set(id);
     this.createForm.reset({
       name: '',
       category: CommunityCategory.SCHOOL_GROUP,
@@ -602,34 +600,36 @@ export class CommunityComponent {
       description: '',
     });
     this.showCreate.set(false);
+    this.router.navigate(['/community', id]);
   }
 
   sendChat(): void {
     const text = this.chatDraft.trim();
-    if (!text) return;
+    const id = this.routeCommunityId();
+    if (!text || !id) return;
     const now = new Date();
     const time = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     this.messages.update((list) => [
       ...list,
       {
         id: `m-${Date.now()}`,
-        communityId: this.selectedCommunityId(),
+        communityId: id,
         senderName: this.auth.user()?.fullName || 'You',
         text,
         time,
-        isMine: true,
       },
     ]);
     this.chatDraft = '';
   }
 
   submitPost(): void {
-    if (this.postForm.invalid || !this.activeCommunity()) return;
+    const id = this.routeCommunityId();
+    if (this.postForm.invalid || !id) return;
     const v = this.postForm.getRawValue();
     this.posts.update((list) => [
       {
         id: `p-${Date.now()}`,
-        communityId: this.selectedCommunityId(),
+        communityId: id,
         authorName: this.auth.user()?.fullName || 'Guardian',
         postType: v.postType,
         body: v.body,
