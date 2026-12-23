@@ -14,7 +14,11 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  BatchGenderMode,
+  BatchSize,
   TeachingArrangement,
+  TutorCommitment,
+  TutorOccupation,
   TutorProfileStatus,
   UserRole,
 } from '@tutorfinder/contracts';
@@ -56,9 +60,41 @@ class UpsertTutorProfileDto {
   bio?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  schooling?: string;
+
+  @IsOptional()
   @IsArray()
   @IsString({ each: true })
   qualifications?: string[];
+
+  @IsOptional()
+  @IsEnum(TutorCommitment)
+  commitment?: TutorCommitment;
+
+  @IsOptional()
+  @IsEnum(TutorOccupation)
+  partTimeOccupation?: TutorOccupation;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  customJobTitle?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsEnum(BatchSize, { each: true })
+  batchSizes?: BatchSize[];
+
+  @IsOptional()
+  @IsEnum(BatchGenderMode)
+  batchGenderMode?: BatchGenderMode;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  availableTimeSlots?: string[];
 
   @IsOptional()
   @IsNumber()
@@ -302,13 +338,23 @@ export class TutorsController {
         $set: {
           displayName: dto.displayName.trim(),
           bio: dto.bio ?? '',
+          schooling: dto.schooling?.trim() ?? '',
           qualifications: dto.qualifications ?? [],
           yearsExperience: dto.yearsExperience ?? 0,
+          commitment: dto.commitment ?? TutorCommitment.FULL_TIME,
+          partTimeOccupation:
+            dto.commitment === TutorCommitment.PART_TIME
+              ? (dto.partTimeOccupation ?? null)
+              : null,
+          customJobTitle: dto.customJobTitle?.trim() ?? '',
           subjects: dto.subjects,
           classes: dto.classes,
           boards: dto.boards ?? [],
           languages: dto.languages ?? ['English'],
           arrangements: dto.arrangements,
+          batchSizes: dto.batchSizes ?? [BatchSize.SMALL_GROUP],
+          batchGenderMode: dto.batchGenderMode ?? BatchGenderMode.CO_ED,
+          availableTimeSlots: dto.availableTimeSlots ?? [],
           areaLabel: dto.areaLabel.trim(),
           serviceRadiusKm: dto.serviceRadiusKm,
           publicApproxLocation: {

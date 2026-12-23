@@ -1,17 +1,31 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import {
+  BatchGenderMode,
+  BatchSize,
+  TutorCommitment,
+  TutorOccupation,
+} from '@tutorfinder/contracts';
+import { AuthStore } from '../../core/services/auth.store';
+import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-map.component';
 import { StateBannerComponent } from '../../shared/components/state-banner.component';
+
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
 
 @Component({
   selector: 'tf-tutor-onboarding',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, StateBannerComponent],
+  imports: [ReactiveFormsModule, RouterLink, StateBannerComponent, NearbyTutorsMapComponent],
   template: `
     <section class="wrap page">
       <div class="card wizard">
-        <h1>Tutor onboarding</h1>
-        <p class="muted">Complete your profile to submit for administrator verification.</p>
+        <span class="eyebrow">Tutor Onboarding · Step {{ step() }} of 4</span>
+        <h1>Set up your tutor profile</h1>
+        <p class="muted">
+          Complete all details to submit for administrator verification. Only approved profiles appear publicly.
+        </p>
 
         <div class="steps" aria-label="Onboarding progress">
           @for (s of [1, 2, 3, 4]; track s) {
@@ -22,33 +36,231 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
         @if (submitted()) {
           <tf-state-banner
             kind="empty"
-            title="Submitted for verification"
-            message="Status is now PENDING_VERIFICATION. Your profile appears publicly only after admin approval."
+            title="Profile submitted for verification"
+            message="Status is now PENDING_VERIFICATION. Your listing becomes publicly discoverable once an admin approves it."
           />
-          <a routerLink="/tutor/dashboard" class="btn btn-primary">Go to Tutor Dashboard</a>
+          <div class="actions">
+            <a routerLink="/tutor/dashboard" class="btn btn-primary">Go to Tutor Dashboard</a>
+          </div>
         } @else {
           <form [formGroup]="form" (ngSubmit)="submit()">
             @if (step() === 1) {
-              <h2>1. Profile &amp; qualifications</h2>
-              <label><span>Display name</span><input formControlName="displayName" class="field" /></label>
-              <label><span>Qualifications</span><input formControlName="qualifications" class="field" placeholder="e.g. M.Sc. Maths, B.Ed." /></label>
-              <label><span>Years of experience</span><input type="number" formControlName="experience" class="field" /></label>
-            } @else if (step() === 2) {
-              <h2>2. Subjects, classes &amp; boards</h2>
-              <label><span>Subjects</span><input formControlName="subjects" class="field" placeholder="Mathematics, Physics" /></label>
-              <label><span>Classes</span><input formControlName="classes" class="field" placeholder="Class 9, Class 10" /></label>
-              <label><span>Education boards</span><input formControlName="boards" class="field" placeholder="CBSE, ICSE" /></label>
-            } @else if (step() === 3) {
-              <h2>3. Fees, arrangement &amp; service radius</h2>
-              <label><span>Monthly fee (₹)</span><input type="number" formControlName="monthlyFee" class="field" /></label>
-              <label><span>General service area (approx.)</span><input formControlName="areaLabel" class="field" placeholder="e.g. Salt Lake Sector II" /></label>
-              <label><span>Service radius (km)</span><input type="number" formControlName="radiusKm" class="field" /></label>
-            } @else {
-              <h2>4. Verification documents</h2>
-              <div class="notice">
-                Uploaded identity &amp; qualification documents are stored privately and visible only to you and authorized admins. Exact residential addresses are never shown publicly.
+              <h2>1. Profile photo, schooling &amp; work status</h2>
+
+              <div class="photo-row">
+                @if (photoPreview()) {
+                  <img [src]="photoPreview()!" alt="Tutor profile preview" class="avatar-img" />
+                } @else {
+                  <div class="avatar-placeholder">Photo</div>
+                }
+                <div class="photo-controls">
+                  <label class="upload-label">
+                    <span>Profile picture (JPG, PNG, WebP · max 2 MB)</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      class="field"
+                      (change)="onPhotoSelected($event)"
+                    />
+                  </label>
+                  @if (photoError()) {
+                    <span class="error-text">{{ photoError() }}</span>
+                  }
+                </div>
               </div>
-              <label><span>Document reference</span><input type="file" class="field" accept=".pdf,.jpg,.jpeg,.png" /></label>
+
+              <div class="two-col">
+                <label>
+                  <span>Full display name</span>
+                  <input formControlName="displayName" class="field" placeholder="Your full name" />
+                </label>
+                <label>
+                  <span>Years of teaching experience</span>
+                  <input type="number" formControlName="yearsExperience" class="field" min="0" max="60" />
+                </label>
+              </div>
+
+              <label>
+                <span>Schooling / Highest qualification</span>
+                <input
+                  formControlName="schooling"
+                  class="field"
+                  placeholder="e.g. B.Sc. / M.Sc. Mathematics, St. Xavier's / DPS"
+                />
+              </label>
+
+              <div class="two-col">
+                <label>
+                  <span>Tuition is my</span>
+                  <select formControlName="commitment" class="field">
+                    <option [value]="TutorCommitment.FULL_TIME">Full-time job</option>
+                    <option [value]="TutorCommitment.PART_TIME">Part-time job</option>
+                  </select>
+                </label>
+
+                @if (form.controls.commitment.value === TutorCommitment.PART_TIME) {
+                  <label>
+                    <span>Current occupation / status</span>
+                    <select formControlName="partTimeOccupation" class="field">
+                      <option [value]="TutorOccupation.SCHOOL_TEACHER">School teacher</option>
+                      <option [value]="TutorOccupation.COLLEGE_LECTURER">College lecturer / faculty</option>
+                      <option [value]="TutorOccupation.SOFTWARE_ENGINEER">Software engineer</option>
+                      <option [value]="TutorOccupation.CORPORATE_PROFESSIONAL">Corporate professional</option>
+                      <option [value]="TutorOccupation.GOVERNMENT_EMPLOYEE">Government employee</option>
+                      <option [value]="TutorOccupation.ASPIRANT_STUDENT">Aspirant / College student</option>
+                      <option [value]="TutorOccupation.OTHER">Other (specify)</option>
+                    </select>
+                  </label>
+                }
+              </div>
+
+              @if (
+                form.controls.commitment.value === TutorCommitment.PART_TIME &&
+                form.controls.partTimeOccupation.value === TutorOccupation.OTHER
+              ) {
+                <label>
+                  <span>Specific job title</span>
+                  <input formControlName="customJobTitle" class="field" placeholder="e.g. Research Scholar / Architect" />
+                </label>
+              }
+            } @else if (step() === 2) {
+              <h2>2. Subjects, teaching mode, fees &amp; batch preferences</h2>
+
+              <div class="two-col">
+                <label>
+                  <span>Subjects taught</span>
+                  <input formControlName="subjects" class="field" placeholder="e.g. Mathematics, Physics" />
+                </label>
+                <label>
+                  <span>Classes</span>
+                  <input formControlName="classes" class="field" placeholder="e.g. Class 9, Class 10" />
+                </label>
+              </div>
+
+              <div class="two-col">
+                <label>
+                  <span>Education boards</span>
+                  <input formControlName="boards" class="field" placeholder="e.g. CBSE, ICSE, State Board" />
+                </label>
+                <label>
+                  <span>Teaching mode</span>
+                  <select formControlName="teachingMode" class="field">
+                    <option value="HOME_VISIT">Home tutor (visit student)</option>
+                    <option value="TUTOR_LOCATION">Distance / Tutor location (student visits)</option>
+                    <option value="BOTH">Comfortable in both</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="two-col">
+                <label>
+                  <span>Fee amount (₹)</span>
+                  <input type="number" formControlName="feeAmount" class="field" min="0" />
+                </label>
+                <label>
+                  <span>Billing unit</span>
+                  <select formControlName="billingUnit" class="field">
+                    <option value="MONTHLY">Per month</option>
+                    <option value="PER_SESSION">Per session</option>
+                    <option value="HOURLY">Per hour</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="group-box">
+                <span class="label-title">Batch groups offered</span>
+                <div class="chip-grid">
+                  <label class="check-chip">
+                    <input type="checkbox" formControlName="batchSmall" />
+                    <span>Small group batches</span>
+                  </label>
+                  <label class="check-chip">
+                    <input type="checkbox" formControlName="batchMedium" />
+                    <span>Medium group batches</span>
+                  </label>
+                  <label class="check-chip">
+                    <input type="checkbox" formControlName="batchLarge" />
+                    <span>Large group batches</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="two-col">
+                <label>
+                  <span>Batch gender preference</span>
+                  <select formControlName="batchGenderMode" class="field">
+                    <option [value]="BatchGenderMode.CO_ED">Co-ed batches</option>
+                    <option [value]="BatchGenderMode.BOYS_ONLY">Boys' batches only</option>
+                    <option [value]="BatchGenderMode.GIRLS_ONLY">Girls' batches only</option>
+                    <option [value]="BatchGenderMode.SEPARATE_BATCHES">Separate boys' &amp; girls' batches</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Available time slot</span>
+                  <select formControlName="availableTimeSlot" class="field">
+                    <option value="Morning (6 AM – 9 AM)">Morning (6 AM – 9 AM)</option>
+                    <option value="Morning (9 AM – 12 PM)">Morning (9 AM – 12 PM)</option>
+                    <option value="Afternoon (2 PM – 5 PM)">Afternoon (2 PM – 5 PM)</option>
+                    <option value="Evening (5 PM – 8 PM)">Evening (5 PM – 8 PM)</option>
+                    <option value="Late Evening (8 PM – 10 PM)">Late Evening (8 PM – 10 PM)</option>
+                    <option value="Flexible / Weekends">Flexible / Weekends</option>
+                  </select>
+                </label>
+              </div>
+            } @else if (step() === 3) {
+              <h2>3. Teaching location &amp; service radius</h2>
+
+              <div class="loc-toolbar">
+                <button type="button" class="btn btn-outline" (click)="requestLocation()">
+                  {{ locationStatus() === 'granted' ? 'Location detected' : 'Allow my location' }}
+                </button>
+                <span class="muted small">
+                  Exact address stays private — public discovery shows ~300 m approximate area only.
+                </span>
+              </div>
+
+              <div class="two-col">
+                <label>
+                  <span>Locality / Area</span>
+                  <input
+                    formControlName="areaLabel"
+                    class="field"
+                    placeholder="Detected or enter your area"
+                  />
+                </label>
+                <label>
+                  <span>Service radius: {{ form.controls.radiusKm.value }} km</span>
+                  <input type="range" formControlName="radiusKm" min="1" max="20" />
+                </label>
+              </div>
+
+              <tf-nearby-tutors-map
+                [centerLat]="coords().lat"
+                [centerLng]="coords().lng"
+                [radiusKm]="form.controls.radiusKm.value"
+                [height]="260"
+                [tutors]="[]"
+                (centerChanged)="onMapPinMoved($event)"
+              />
+              <span class="muted small">Tap anywhere on the map to adjust your approximate teaching location.</span>
+            } @else {
+              <h2>4. Verification documents &amp; submit</h2>
+              <div class="notice">
+                <strong>Privacy &amp; verification notice:</strong> Identity &amp; qualification documents are stored privately and visible only to you and authorized administrators. Verification confirms document review only — not a criminal background check or guaranteed outcome.
+              </div>
+              <label>
+                <span>Upload ID / qualification document (PDF, JPG, PNG · max 5 MB)</span>
+                <input type="file" class="field" accept=".pdf,.jpg,.jpeg,.png" />
+              </label>
+              <label>
+                <span>Short bio (shown on your public profile)</span>
+                <textarea
+                  formControlName="bio"
+                  rows="3"
+                  class="field"
+                  placeholder="Share your teaching style, strengths, and achievements..."
+                ></textarea>
+              </label>
             }
 
             <div class="actions">
@@ -58,7 +270,9 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
               @if (step() < 4) {
                 <button type="button" class="btn btn-primary" (click)="step.set(step() + 1)">Next step</button>
               } @else {
-                <button type="submit" class="btn btn-primary" [disabled]="form.invalid">Submit for Review</button>
+                <button type="submit" class="btn btn-primary" [disabled]="form.invalid">
+                  Submit for Verification
+                </button>
               }
             </div>
           </form>
@@ -67,40 +281,156 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     </section>
   `,
   styles: `
-    .page { padding: 36px 0; }
-    .wizard { max-width: 640px; margin: 0 auto; padding: 30px; box-shadow: var(--shadow); }
+    .page { padding: 32px 0 48px; }
+    .wizard { max-width: 760px; margin: 0 auto; padding: 30px; box-shadow: var(--shadow); display: grid; gap: 14px; }
+    .eyebrow { display: inline-block; width: fit-content; background: var(--purple-soft); color: var(--purple); padding: 5px 10px; border-radius: 20px; font-size: 11px; font-weight: 800; }
     h1 { font-size: 28px; }
-    h2 { font-size: 18px; margin-bottom: 12px; }
-    .steps { display: flex; gap: 8px; margin: 20px 0; }
+    h2 { font-size: 18px; margin-bottom: 4px; }
+    .steps { display: flex; gap: 8px; margin: 6px 0 10px; }
     .step { height: 6px; flex: 1; border-radius: 6px; background: var(--line); }
     .step.done { background: var(--purple); }
     form { display: grid; gap: 14px; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; }
-    .field { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 11px; background: var(--white); }
+    .field { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--white); color: var(--ink); }
+    .photo-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    .avatar-img, .avatar-placeholder { width: 78px; height: 78px; border-radius: 20px; object-fit: cover; border: 1px solid var(--line); flex-shrink: 0; }
+    .avatar-placeholder { display: grid; place-items: center; background: var(--purple-soft); color: var(--purple); font-weight: 800; font-size: 12px; }
+    .photo-controls { flex: 1; display: grid; gap: 6px; min-width: 220px; }
+    .error-text { color: var(--danger); font-size: 12px; font-weight: 600; }
+    .group-box { display: grid; gap: 8px; }
+    .label-title { font-size: 12px; font-weight: 700; }
+    .chip-grid { display: flex; gap: 10px; flex-wrap: wrap; }
+    .check-chip { flex-direction: row; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; background: var(--bg); font-weight: 600; cursor: pointer; }
+    .loc-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .notice { background: var(--purple-soft); border: 1px solid #d9d5ff; color: #3c349e; padding: 12px; border-radius: 12px; font-size: 12px; }
     .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+    .small { font-size: 12px; }
     .muted { color: var(--muted); }
+    @media (max-width: 640px) { .two-col { grid-template-columns: 1fr; } }
   `,
 })
 export class TutorOnboardingComponent {
+  private readonly fb = inject(FormBuilder);
+  private readonly auth = inject(AuthStore);
+
+  readonly TutorCommitment = TutorCommitment;
+  readonly TutorOccupation = TutorOccupation;
+  readonly BatchGenderMode = BatchGenderMode;
+
   readonly step = signal(1);
   readonly submitted = signal(false);
-
-  private readonly fb = inject(FormBuilder);
-
-  readonly form = this.fb.nonNullable.group({
-    displayName: ['Ananya Roy', Validators.required],
-    qualifications: ['M.Sc. Mathematics, B.Ed.', Validators.required],
-    experience: [8, Validators.required],
-    subjects: ['Mathematics, Physics', Validators.required],
-    classes: ['Class 9, Class 10', Validators.required],
-    boards: ['CBSE, ICSE', Validators.required],
-    monthlyFee: [4500, Validators.required],
-    areaLabel: ['Salt Lake Sector II', Validators.required],
-    radiusKm: [6, Validators.required],
+  readonly photoPreview = signal<string | null>(null);
+  readonly photoError = signal('');
+  readonly locationStatus = signal<'idle' | 'granted' | 'denied'>('idle');
+  readonly coords = signal<{ lat: number; lng: number }>({
+    lat: this.auth.user()?.defaultLat ?? 22.5726,
+    lng: this.auth.user()?.defaultLng ?? 88.3639,
   });
 
+  readonly form = this.fb.nonNullable.group({
+    displayName: [this.auth.user()?.fullName ?? '', Validators.required],
+    yearsExperience: [0, Validators.required],
+    schooling: ['', Validators.required],
+    commitment: [TutorCommitment.FULL_TIME, Validators.required],
+    partTimeOccupation: [TutorOccupation.ASPIRANT_STUDENT],
+    customJobTitle: [''],
+    subjects: ['', Validators.required],
+    classes: ['', Validators.required],
+    boards: ['CBSE, ICSE', Validators.required],
+    teachingMode: ['BOTH', Validators.required],
+    feeAmount: [4000, Validators.required],
+    billingUnit: ['MONTHLY', Validators.required],
+    batchSmall: [true],
+    batchMedium: [false],
+    batchLarge: [false],
+    batchGenderMode: [BatchGenderMode.CO_ED, Validators.required],
+    availableTimeSlot: ['Evening (5 PM – 8 PM)', Validators.required],
+    areaLabel: [''],
+    radiusKm: [5],
+    bio: [''],
+  });
+
+  onPhotoSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    this.photoError.set('');
+    if (!file) return;
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      this.photoError.set('Only JPG, PNG, or WebP images are allowed.');
+      input.value = '';
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      this.photoError.set('Image must be 2 MB or smaller.');
+      input.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => this.photoPreview.set(String(reader.result));
+    reader.readAsDataURL(file);
+  }
+
+  onMapPinMoved(pos: { lat: number; lng: number }): void {
+    this.coords.set(pos);
+    this.locationStatus.set('granted');
+    this.reverseGeocode(pos.lat, pos.lng);
+  }
+
+  requestLocation(): void {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      this.locationStatus.set('denied');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        this.coords.set({ lat, lng });
+        this.locationStatus.set('granted');
+        this.reverseGeocode(lat, lng);
+      },
+      () => this.locationStatus.set('denied'),
+      { enableHighAccuracy: true, timeout: 8000 },
+    );
+  }
+
+  private async reverseGeocode(lat: number, lng: number): Promise<void> {
+    this.form.controls.areaLabel.setValue(
+      `Selected location (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+    );
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`,
+        { headers: { Accept: 'application/json' } },
+      );
+      if (res.ok) {
+        const data = (await res.json()) as {
+          address?: {
+            neighbourhood?: string;
+            suburb?: string;
+            city?: string;
+            town?: string;
+            state?: string;
+          };
+        };
+        const a = data.address;
+        const label = [a?.neighbourhood ?? a?.suburb, a?.city ?? a?.town, a?.state]
+          .filter(Boolean)
+          .join(', ');
+        if (label) {
+          this.form.controls.areaLabel.setValue(label);
+        }
+      }
+    } catch {
+      // Keep coordinate label if offline
+    }
+  }
+
   submit(): void {
+    if (this.form.invalid) return;
     this.submitted.set(true);
   }
 }
