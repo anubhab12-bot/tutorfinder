@@ -1,6 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   BatchSize,
@@ -9,20 +8,20 @@ import {
 } from '@tutorfinder/contracts';
 import { AuthStore } from '../../core/services/auth.store';
 import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
+import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-map.component';
 import { StateBannerComponent } from '../../shared/components/state-banner.component';
 
 @Component({
   selector: 'tf-find-tutors',
   standalone: true,
-  imports: [FormsModule, RouterLink, StateBannerComponent],
+  imports: [FormsModule, RouterLink, StateBannerComponent, NearbyTutorsMapComponent],
   template: `
     <section class="wrap page">
       <div class="page-head">
         <div>
           <h1>Find tutors near you</h1>
           <p class="muted">
-            Showing {{ filteredTutors().length }} approved tutors (mock preview data until teacher portal is live)
-            · {{ userLocationLabel() }}
+            {{ filteredTutors().length }} available tutors gathered around {{ userLocationLabel() }}
           </p>
         </div>
         <div class="head-actions">
@@ -56,7 +55,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
         <div class="suggest-banner">
           <strong>Suggested automatically for your child's requirements</strong>
           <span>
-            Matched from your registration details ({{ subject() || 'All subjects' }} ·
+            Matched from your onboarding details ({{ subject() || 'All subjects' }} ·
             {{ classLevel() || 'All classes' }} ·
             {{ batchLabel(batchSize()) || 'Any batch' }}). Adjust filters anytime below.
           </span>
@@ -120,27 +119,27 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
         </label>
       </div>
 
-      @if (filteredTutors().length === 0) {
-        <tf-state-banner
-          kind="empty"
-          title="No tutors match these filters"
-          message="Try selecting a wider distance band, batch size, or price range."
-        />
-      } @else {
-        <div class="split-layout">
-          <div class="list-col" [class.hidden-mobile]="mobileView() === 'map'">
+      <div class="split-layout">
+        <div class="list-col" [class.hidden-mobile]="mobileView() === 'map'">
+          @if (filteredTutors().length === 0) {
+            <tf-state-banner
+              kind="empty"
+              title="No tutors match these filters"
+              message="Try selecting a wider distance band, batch size, or price range."
+            />
+          } @else {
             @for (t of filteredTutors(); track t.id) {
               <article
                 class="card result-card"
-                [class.active]="mapFocusMode() === 'tutor' && selectedId() === t.id"
-                (click)="selectTutor(t.id)"
+                [class.active]="selectedId() === t.id"
+                (click)="selectedId.set(t.id)"
               >
                 <div class="row-top">
                   <div class="avatar">{{ t.initials }}</div>
                   <div class="meta">
                     <h3>{{ t.displayName }}</h3>
                     <span class="muted">
-                      {{ t.areaLabel }} · {{ t.distanceKm }} km · {{ t.yearsExperience }} yrs exp
+                      {{ t.distanceKm }} km away · {{ t.yearsExperience }} yrs exp
                     </span>
                   </div>
                   <button
@@ -172,56 +171,32 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
                 </div>
               </article>
             }
+          }
+        </div>
+
+        <aside class="map-col card" [class.hidden-mobile]="mobileView() === 'list'">
+          <div class="map-toolbar">
+            <div>
+              <strong>Nearby Tutors Around You</strong>
+              <p class="map-sub muted">
+                Blue dot = your location · Tap anywhere on the map to move pin
+              </p>
+            </div>
+            <span class="pill">{{ filteredTutors().length }} pins</span>
           </div>
 
-          <aside class="map-col card" [class.hidden-mobile]="mobileView() === 'list'">
-            <div class="map-toolbar">
-              <div>
-                <strong>Google Maps — Live Location Discovery</strong>
-                <p class="map-sub muted">
-                  @if (mapFocusMode() === 'me') {
-                    Focused on your location ({{ userLocationLabel() }})
-                  } @else if (activeTutor()) {
-                    Focused on {{ activeTutor()!.displayName }} ({{ activeTutor()!.areaLabel }})
-                  } @else {
-                    Focused on {{ userLocationLabel() }}
-                  }
-                </p>
-              </div>
-              <span class="pill">Approximate</span>
-            </div>
-
-            <iframe
-              class="gmap-frame"
-              [src]="googleMapUrl()"
-              loading="lazy"
-              referrerpolicy="no-referrer-when-downgrade"
-              title="TutorFinder Google Maps location view"
-            ></iframe>
-
-            <div class="pin-strip">
-              <button
-                type="button"
-                class="pin-chip"
-                [class.active]="mapFocusMode() === 'me'"
-                (click)="focusMyLocation()"
-              >
-                My Location
-              </button>
-              @for (t of filteredTutors(); track t.id) {
-                <button
-                  type="button"
-                  class="pin-chip"
-                  [class.active]="mapFocusMode() === 'tutor' && selectedId() === t.id"
-                  (click)="selectTutor(t.id)"
-                >
-                  {{ t.displayName }} · {{ t.distanceKm }} km
-                </button>
-              }
-            </div>
-          </aside>
-        </div>
-      }
+          <tf-nearby-tutors-map
+            [centerLat]="catalog.centerCoords().lat"
+            [centerLng]="catalog.centerCoords().lng"
+            [radiusKm]="activeRadiusKm()"
+            [height]="500"
+            [tutors]="filteredTutors()"
+            [selectedId]="selectedId()"
+            (tutorSelected)="selectedId.set($event)"
+            (centerChanged)="onMapCenterChanged($event)"
+          />
+        </aside>
+      </div>
     </section>
   `,
   styles: `
@@ -234,7 +209,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .filters { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 20px; padding: 16px; }
     .filters label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
     .filters select { border: 1px solid var(--line); border-radius: 9px; padding: 8px; background: var(--white); color: var(--ink); }
-    .split-layout { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 18px; align-items: start; }
+    .split-layout { display: grid; grid-template-columns: 1.02fr 0.98fr; gap: 18px; align-items: start; }
     .list-col { display: grid; gap: 14px; }
     .result-card { cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
     .result-card.active { border-color: var(--purple); box-shadow: 0 8px 24px rgba(88, 72, 232, 0.12); }
@@ -249,13 +224,9 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .row-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 12px; gap: 8px; flex-wrap: wrap; }
     .price { font: 800 18px 'Plus Jakarta Sans', sans-serif; }
     .score { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; color: var(--purple); background: var(--purple-soft); padding: 3px 7px; border-radius: 20px; }
-    .map-col { position: sticky; top: 88px; padding: 14px; display: grid; gap: 12px; }
+    .map-col { position: sticky; top: 88px; padding: 14px; display: grid; gap: 10px; }
     .map-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .map-sub { margin: 2px 0 0; font-size: 12px; }
-    .gmap-frame { width: 100%; height: 430px; border: 1px solid var(--line); border-radius: 14px; }
-    .pin-strip { display: flex; gap: 6px; flex-wrap: wrap; }
-    .pin-chip { border: 1px solid var(--line); background: var(--white); padding: 6px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .pin-chip.active { background: var(--purple); color: var(--white); border-color: var(--purple); }
     .mobile-toggle { display: none; gap: 8px; }
     .muted { color: var(--muted); }
     @media (max-width: 960px) {
@@ -264,7 +235,6 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
       .mobile-toggle { display: flex; }
       .hidden-mobile { display: none; }
       .map-col { position: static; }
-      .gmap-frame { height: 340px; }
     }
   `,
 })
@@ -272,7 +242,6 @@ export class FindTutorsComponent implements OnInit {
   readonly catalog = inject(TutorCatalogService);
   private readonly auth = inject(AuthStore);
   private readonly route = inject(ActivatedRoute);
-  private readonly sanitizer = inject(DomSanitizer);
 
   readonly HOME_VISIT = TeachingArrangement.HOME_VISIT;
   readonly TUTOR_LOCATION = TeachingArrangement.TUTOR_LOCATION;
@@ -287,40 +256,22 @@ export class FindTutorsComponent implements OnInit {
   readonly priceBand = signal('');
   readonly distanceBand = signal('');
   readonly arrangement = signal('');
-  readonly selectedId = signal<string | null>(this.catalog.tutors()[0]?.id ?? null);
-  readonly mapFocusMode = signal<'me' | 'tutor'>('me');
+  readonly selectedId = signal<string | null>(null);
   readonly mobileView = signal<'list' | 'map'>('list');
   readonly locationEnabled = signal(!!this.auth.user()?.locationConsentGranted);
-  readonly userCoords = signal<{ lat: number; lng: number }>({
-    lat: this.auth.user()?.defaultLat ?? 22.5726,
-    lng: this.auth.user()?.defaultLng ?? 88.3639,
-  });
   readonly userLocationLabel = signal(
     this.auth.user()?.locality ||
       (this.auth.user()?.locationConsentGranted
-        ? 'Your current location (approx.)'
-        : 'Default area: Kolkata'),
+        ? 'your current location'
+        : 'the selected area'),
   );
 
   ngOnInit(): void {
     const saved = this.auth.user();
     if (saved?.locationConsentGranted && saved.defaultLat != null && saved.defaultLng != null) {
-      this.userCoords.set({ lat: saved.defaultLat, lng: saved.defaultLng });
+      this.catalog.setSearchCenter(saved.defaultLat, saved.defaultLng);
       this.locationEnabled.set(true);
-      this.mapFocusMode.set('me');
-    } else if (this.isSuggested()) {
-      this.useMyLocation();
-    }
-  }
-
-  selectTutor(id: string): void {
-    this.selectedId.set(id);
-    this.mapFocusMode.set('tutor');
-  }
-
-  focusMyLocation(): void {
-    this.mapFocusMode.set('me');
-    if (!this.locationEnabled()) {
+    } else {
       this.useMyLocation();
     }
   }
@@ -331,18 +282,25 @@ export class FindTutorsComponent implements OnInit {
       (pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
-        this.userCoords.set({ lat, lng });
+        this.catalog.setSearchCenter(lat, lng);
         this.locationEnabled.set(true);
-        this.mapFocusMode.set('me');
         this.userLocationLabel.set(
-          `Your current location (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+          `your location (${lat.toFixed(3)}, ${lng.toFixed(3)})`,
         );
         this.auth.updateUserLocation(lat, lng);
       },
       () => {
-        this.userLocationLabel.set('Location denied · Default area: Kolkata');
+        this.userLocationLabel.set('the selected area (tap map to move pin)');
       },
       { enableHighAccuracy: true, timeout: 8000 },
+    );
+  }
+
+  onMapCenterChanged(coords: { lat: number; lng: number }): void {
+    this.catalog.setSearchCenter(coords.lat, coords.lng);
+    this.locationEnabled.set(true);
+    this.userLocationLabel.set(
+      `selected spot (${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)})`,
     );
   }
 
@@ -352,6 +310,11 @@ export class FindTutorsComponent implements OnInit {
     if (value === BatchSize.LARGE_GROUP) return 'Large group';
     return '';
   }
+
+  readonly activeRadiusKm = computed(() => {
+    const band = this.distanceBands.find((d) => d.label === this.distanceBand());
+    return band?.maxKm ?? 8;
+  });
 
   readonly filteredTutors = computed(() => {
     const band = this.distanceBands.find((d) => d.label === this.distanceBand());
@@ -379,22 +342,6 @@ export class FindTutorsComponent implements OnInit {
         if (price === '7000+' && t.startingFee < 7000) return false;
         return true;
       })
-      .sort((a, b) => b.rankingScore - a.rankingScore);
-  });
-
-  readonly activeTutor = computed(
-    () =>
-      this.filteredTutors().find((t) => t.id === this.selectedId()) ??
-      this.filteredTutors()[0] ??
-      null,
-  );
-
-  readonly googleMapUrl = computed<SafeResourceUrl>(() => {
-    const focusMe = this.mapFocusMode() === 'me';
-    const target = focusMe ? null : this.activeTutor();
-    const lat = target?.lat ?? this.userCoords().lat;
-    const lng = target?.lng ?? this.userCoords().lng;
-    const url = `https://maps.google.com/maps?q=${lat},${lng}&z=15&output=embed`;
-    return this.sanitizer.bypassSecurityTrustResourceUrl(url);
+      .sort((a, b) => a.distanceKm - b.distanceKm);
   });
 }
