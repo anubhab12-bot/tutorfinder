@@ -15,6 +15,13 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'community',
+    loadComponent: () =>
+      import('./features/community/community.component').then(
+        (m) => m.CommunityComponent,
+      ),
+  },
+  {
     path: 'tutor/:id',
     loadComponent: () =>
       import('./features/discovery/tutor-profile.component').then(

@@ -1,5 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { BatchSize, TeachingArrangement } from '@tutorfinder/contracts';
+import {
+  BatchSize,
+  ChildGender,
+  TeachingArrangement,
+} from '@tutorfinder/contracts';
 import { Document } from 'mongoose';
 
 @Schema({ _id: false })
@@ -9,6 +13,19 @@ export class ChildRequirementEntity {
 
   @Prop({ type: Number, min: 3, max: 22 })
   age?: number;
+
+  @Prop({ required: true, trim: true, maxlength: 160 })
+  schoolName!: string;
+
+  @Prop({
+    required: true,
+    enum: ChildGender,
+    default: ChildGender.PREFER_NOT_TO_SAY,
+  })
+  gender!: ChildGender;
+
+  @Prop({ default: true })
+  okWithCoEdBatch!: boolean;
 
   @Prop({ required: true })
   classLevel!: string;

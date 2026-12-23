@@ -35,9 +35,26 @@ export enum EnquiryStatus {
   EXPIRED = 'EXPIRED',
 }
 
+export enum ChildGender {
+  FEMALE = 'FEMALE',
+  MALE = 'MALE',
+  OTHER = 'OTHER',
+  PREFER_NOT_TO_SAY = 'PREFER_NOT_TO_SAY',
+}
+
+export enum CommunityCategory {
+  SCHOOL_GROUP = 'SCHOOL_GROUP',
+  LOCALITY_CIRCLE = 'LOCALITY_CIRCLE',
+  TUTOR_REFERRAL = 'TUTOR_REFERRAL',
+  SUBJECT_DISCUSSION = 'SUBJECT_DISCUSSION',
+}
+
 export interface ChildRequirement {
   name: string;
   age?: number;
+  schoolName: string;
+  gender: ChildGender;
+  okWithCoEdBatch: boolean;
   classLevel: string;
   board: string;
   subjects: string[];
