@@ -1,7 +1,7 @@
 export const environment = {
   name: 'test',
   production: false,
-  apiBaseUrl: 'https://api-test.tutorfinder.example/api/v1',
+  apiBaseUrl: 'https://tutorfinder-api-ov72.onrender.com/api/v1',
   googleMapsApiKey: '',
   googleClientId: '',
 };
