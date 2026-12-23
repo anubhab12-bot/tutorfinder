@@ -8,6 +8,7 @@ import {
 import { Router } from '@angular/router';
 import {
   BatchSize,
+  ChildGender,
   ChildRequirement,
   TeachingArrangement,
 } from '@tutorfinder/contracts';
@@ -85,6 +86,31 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
                       <input type="number" formControlName="age" class="field" min="3" max="22" />
                     </label>
                   </div>
+                  <div class="two-col">
+                    <label>
+                      <span>School name</span>
+                      <input
+                        formControlName="schoolName"
+                        class="field"
+                        placeholder="e.g. Delhi Public School"
+                      />
+                    </label>
+                    <label>
+                      <span>Gender</span>
+                      <select formControlName="gender" class="field">
+                        <option [value]="ChildGender.FEMALE">Female</option>
+                        <option [value]="ChildGender.MALE">Male</option>
+                        <option [value]="ChildGender.OTHER">Other</option>
+                        <option [value]="ChildGender.PREFER_NOT_TO_SAY">Prefer not to say</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label class="consent-row">
+                    <input type="checkbox" formControlName="okWithCoEdBatch" />
+                    <span>
+                      No problem with a co-ed batch (uncheck if you prefer a same-gender batch only — tutor suggestions will filter accordingly).
+                    </span>
+                  </label>
                   <div class="two-col">
                     <label>
                       <span>Class</span>
@@ -177,6 +203,7 @@ export class ParentOnboardingComponent {
   readonly catalog = inject(TutorCatalogService);
 
   readonly TeachingArrangement = TeachingArrangement;
+  readonly ChildGender = ChildGender;
   readonly locationStatus = signal<'idle' | 'granted' | 'denied'>('idle');
   readonly coords = signal<{ lat: number; lng: number } | null>(null);
 
@@ -194,6 +221,9 @@ export class ParentOnboardingComponent {
     return this.fb.nonNullable.group({
       name: ['', Validators.required],
       age: [14],
+      schoolName: ['', Validators.required],
+      gender: [ChildGender.PREFER_NOT_TO_SAY, Validators.required],
+      okWithCoEdBatch: [true],
       classLevel: ['Class 10', Validators.required],
       board: ['CBSE', Validators.required],
       primarySubject: ['Mathematics', Validators.required],
@@ -272,6 +302,9 @@ export class ParentOnboardingComponent {
     const mappedChildren: ChildRequirement[] = raw.children.map((c) => ({
       name: c.name,
       age: c.age,
+      schoolName: c.schoolName,
+      gender: c.gender,
+      okWithCoEdBatch: c.okWithCoEdBatch,
       classLevel: c.classLevel,
       board: c.board,
       subjects: [c.primarySubject],
@@ -301,6 +334,7 @@ export class ParentOnboardingComponent {
         subject: firstChild?.subjects[0] ?? null,
         classLevel: firstChild?.classLevel ?? null,
         batchSize: firstChild?.preferredBatchSize ?? null,
+        sameGenderOnly: firstChild && !firstChild.okWithCoEdBatch ? 1 : null,
       },
     });
   }

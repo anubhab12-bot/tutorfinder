@@ -119,6 +119,20 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
         </label>
       </div>
 
+      <div class="coed-bar">
+        <label class="coed-toggle">
+          <input
+            type="checkbox"
+            [ngModel]="sameGenderOnly()"
+            (ngModelChange)="sameGenderOnly.set($event)"
+          />
+          <span>
+            Show only tutors offering <strong>separate / single-gender batches</strong>
+            (unchecked = co-ed batches allowed)
+          </span>
+        </label>
+      </div>
+
       <div class="split-layout">
         <div class="list-col" [class.hidden-mobile]="mobileView() === 'map'">
           @if (filteredTutors().length === 0) {
@@ -206,7 +220,9 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .page-head p { margin: 4px 0 0; }
     .head-actions { display: flex; gap: 10px; align-items: center; }
     .suggest-banner { background: var(--purple-soft); border: 1px solid #d7d2ff; color: #362e94; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
-    .filters { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 20px; padding: 16px; }
+    .filters { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 12px; padding: 16px; }
+    .coed-bar { margin-bottom: 18px; }
+    .coed-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); cursor: pointer; }
     .filters label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
     .filters select { border: 1px solid var(--line); border-radius: 9px; padding: 8px; background: var(--white); color: var(--ink); }
     .split-layout { display: grid; grid-template-columns: 1.02fr 0.98fr; gap: 18px; align-items: start; }
@@ -256,6 +272,9 @@ export class FindTutorsComponent implements OnInit {
   readonly priceBand = signal('');
   readonly distanceBand = signal('');
   readonly arrangement = signal('');
+  readonly sameGenderOnly = signal(
+    this.route.snapshot.queryParamMap.get('sameGenderOnly') === '1',
+  );
   readonly selectedId = signal<string | null>(null);
   readonly mobileView = signal<'list' | 'map'>('list');
   readonly locationEnabled = signal(!!this.auth.user()?.locationConsentGranted);
@@ -340,6 +359,7 @@ export class FindTutorsComponent implements OnInit {
         if (price === '3500-5000' && (t.startingFee < 3500 || t.startingFee > 5000)) return false;
         if (price === '5000-7000' && (t.startingFee < 5000 || t.startingFee > 7000)) return false;
         if (price === '7000+' && t.startingFee < 7000) return false;
+        if (this.sameGenderOnly() && !t.supportsSingleGenderBatch) return false;
         return true;
       })
       .sort((a, b) => a.distanceKm - b.distanceKm);

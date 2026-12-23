@@ -1,6 +1,13 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AdminController } from './admin/admin.controller';
+import { CommunityController } from './community/community.controller';
+import {
+  CommunityEntity,
+  CommunityPostEntity,
+  CommunityPostSchema,
+  CommunitySchema,
+} from './community/community.schema';
 import { EnquiriesController } from './enquiries/enquiries.controller';
 import {
   AuditLogEntity,
@@ -23,6 +30,8 @@ import { TutorsController } from './tutors/tutors.controller';
       { name: EnquiryEntity.name, schema: EnquirySchema },
       { name: AuditLogEntity.name, schema: AuditLogSchema },
       { name: OutboxEventEntity.name, schema: OutboxEventSchema },
+      { name: CommunityEntity.name, schema: CommunitySchema },
+      { name: CommunityPostEntity.name, schema: CommunityPostSchema },
     ]),
   ],
   controllers: [
@@ -30,6 +39,7 @@ import { TutorsController } from './tutors/tutors.controller';
     ParentsController,
     EnquiriesController,
     AdminController,
+    CommunityController,
   ],
 })
 export class MarketplaceModule {}
