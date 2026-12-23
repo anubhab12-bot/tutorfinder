@@ -32,6 +32,14 @@ export const routes: Routes = [
       import('./features/auth/register.component').then((m) => m.RegisterComponent),
   },
   {
+    path: 'parent/onboarding',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/auth/parent-onboarding.component').then(
+        (m) => m.ParentOnboardingComponent,
+      ),
+  },
+  {
     path: 'tutor/onboarding',
     canActivate: [authGuard],
     loadComponent: () =>
