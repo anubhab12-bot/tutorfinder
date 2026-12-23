@@ -7,7 +7,7 @@
 
 [build]
   base = "."
-  publish = "apps/web/dist/web/browser"
+  publish = "dist/web/browser"
   command = "npm run build:contracts && npm run build:web"
 
 [build.environment]
