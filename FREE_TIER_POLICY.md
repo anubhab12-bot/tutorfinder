@@ -25,17 +25,18 @@
 
 ---
 
-## 2. Backend, Data & External Services (Evaluation Pending)
+## 2. Verified Backend, Data & External Services (Free Tiers Checked 23 Dec 2026)
 
-| Service | Requirement | Status |
-|---|---|---|
-| NestJS API (`apps/api`) | Always-on Node/Docker runtime | Provider to be selected & verified |
-| MongoDB (replica set) | Required for GeoJSON `2dsphere` + outbox ACID transactions | Evaluate MongoDB Atlas M0 free tier vs self-hosted Docker |
-| Redis | Cache + rate-limit counters | Evaluate Upstash free tier vs self-hosted Docker |
-| RabbitMQ | Durable topic exchanges + DLX | Evaluate CloudAMQP Little Lemur free tier vs self-hosted Docker |
-| Private Object Storage | Tutor verification documents | Evaluate Cloudflare R2 free tier vs S3 |
-| Maps | `MapsProvider` adapter | Evaluate Mappls / OpenStreetMap + Leaflet vs Google Maps quotas |
-| SMS / OTP & Email | Account verification & notifications | Verify free-tier trial/quotas (SMS in India usually paid per message) |
+| Service | Recommended Free Tier | Verified Limit / Catch | Classification |
+|---|---|---|---|
+| **NestJS API (`apps/api`)** | **Railway** | 30-day trial ($5 credit, no card), then **$1/month credit**; sleeps after 5–10 min idle, wakes on request. | Limited free tier / trial |
+| **MongoDB (replica set)** | **MongoDB Atlas Free (M0)** | **$0/mo forever** (no card); 512 MB storage, max 500 conns; paused after 30 days idle. | Free forever |
+| **Redis** | **Upstash Redis Free** | **$0/mo forever** (no card); 250 MB data, 500,000 commands/mo, 10 GB bandwidth/mo. | Free forever |
+| **RabbitMQ** | **CloudAMQP Little Lemur** | **$0/mo forever** (no card); shared multi-tenant, tight queue/conn limits (dev/pilot only). | Free forever |
+| **Google Maps JS SDK** | **Google Maps Platform** | Since Mar 2025: **10,000 free Dynamic Map loads/mo** (global) / **70,000 free in India**; pay-as-you-go after cap ($7/1k global). | Limited free tier |
+| **Google Sign-In (OAuth)** | **Google Cloud Console** | **$0** for standard OAuth 2.0 Web Client ID. | Free forever |
+| **SMS / OTP (India)** | **Firebase Phone Auth / MSG91 / Fast2SMS** | Commercial India SMS requires **TRAI DLT registration**; SMS is generally paid per message after tiny trial/test quotas. | Trial / Paid |
+| **Private Object Storage** | Cloudflare R2 / S3-compatible | Evaluate free quota before enabling live tutor doc uploads. | Pending evaluation |
 
 ---
 
