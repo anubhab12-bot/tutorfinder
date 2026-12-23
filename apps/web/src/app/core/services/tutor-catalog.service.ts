@@ -25,8 +25,6 @@ export interface TutorCard {
   ratingCount: number;
   verified: boolean;
   rankingScore: number;
-  pinTop: number;
-  pinLeft: number;
   availableDays: string[];
 }
 
@@ -43,7 +41,13 @@ export interface EnquiryRecord {
   createdAt: string;
 }
 
-const DEMO_TUTORS: TutorCard[] = [
+interface TutorSeed extends Omit<TutorCard, 'lat' | 'lng' | 'distanceKm'> {
+  dLat: number;
+  dLng: number;
+}
+
+// Deterministic approximate offsets around any selected center (mock data until teacher portal is live)
+const TUTOR_SEEDS: TutorSeed[] = [
   {
     id: 'tut-101',
     initials: 'AR',
@@ -57,10 +61,9 @@ const DEMO_TUTORS: TutorCard[] = [
     languages: ['English', 'Bengali', 'Hindi'],
     arrangements: [TeachingArrangement.HOME_VISIT, TeachingArrangement.TUTOR_LOCATION],
     batchSizes: [BatchSize.SMALL_GROUP, BatchSize.MEDIUM_GROUP],
-    areaLabel: 'Salt Lake Sector II (approx.)',
-    lat: 22.5867,
-    lng: 88.4171,
-    distanceKm: 1.4,
+    areaLabel: 'Nearby locality (approx.)',
+    dLat: 0.009,
+    dLng: 0.008,
     serviceRadiusKm: 6,
     startingFee: 4500,
     billingUnit: 'MONTHLY',
@@ -68,8 +71,6 @@ const DEMO_TUTORS: TutorCard[] = [
     ratingCount: 18,
     verified: true,
     rankingScore: 94.2,
-    pinTop: 24,
-    pinLeft: 32,
     availableDays: ['Mon', 'Wed', 'Fri', 'Sat'],
   },
   {
@@ -85,10 +86,9 @@ const DEMO_TUTORS: TutorCard[] = [
     languages: ['English', 'Hindi'],
     arrangements: [TeachingArrangement.HOME_VISIT, TeachingArrangement.TUTOR_LOCATION],
     batchSizes: [BatchSize.SMALL_GROUP, BatchSize.LARGE_GROUP],
-    areaLabel: 'Ballygunge Place (approx.)',
-    lat: 22.528,
-    lng: 88.3659,
-    distanceKm: 2.9,
+    areaLabel: 'Nearby locality (approx.)',
+    dLat: -0.015,
+    dLng: 0.014,
     serviceRadiusKm: 8,
     startingFee: 6000,
     billingUnit: 'MONTHLY',
@@ -96,8 +96,6 @@ const DEMO_TUTORS: TutorCard[] = [
     ratingCount: 11,
     verified: true,
     rankingScore: 90.5,
-    pinTop: 52,
-    pinLeft: 58,
     availableDays: ['Tue', 'Thu', 'Sat', 'Sun'],
   },
   {
@@ -113,10 +111,9 @@ const DEMO_TUTORS: TutorCard[] = [
     languages: ['English', 'Bengali'],
     arrangements: [TeachingArrangement.TUTOR_LOCATION],
     batchSizes: [BatchSize.MEDIUM_GROUP, BatchSize.LARGE_GROUP],
-    areaLabel: 'New Town Action Area I (approx.)',
-    lat: 22.5804,
-    lng: 88.4589,
-    distanceKm: 5.1,
+    areaLabel: 'Nearby locality (approx.)',
+    dLat: 0.022,
+    dLng: -0.026,
     serviceRadiusKm: 6,
     startingFee: 3200,
     billingUnit: 'MONTHLY',
@@ -124,8 +121,6 @@ const DEMO_TUTORS: TutorCard[] = [
     ratingCount: 9,
     verified: true,
     rankingScore: 86.4,
-    pinTop: 66,
-    pinLeft: 20,
     availableDays: ['Mon', 'Tue', 'Thu', 'Fri'],
   },
   {
@@ -141,10 +136,9 @@ const DEMO_TUTORS: TutorCard[] = [
     languages: ['English', 'Hindi'],
     arrangements: [TeachingArrangement.HOME_VISIT, TeachingArrangement.TUTOR_LOCATION],
     batchSizes: [BatchSize.SMALL_GROUP],
-    areaLabel: 'Park Circus Area (approx.)',
-    lat: 22.5411,
-    lng: 88.368,
-    distanceKm: 3.6,
+    areaLabel: 'Nearby locality (approx.)',
+    dLat: -0.008,
+    dLng: -0.017,
     serviceRadiusKm: 10,
     startingFee: 2800,
     billingUnit: 'MONTHLY',
@@ -152,8 +146,6 @@ const DEMO_TUTORS: TutorCard[] = [
     ratingCount: 2,
     verified: true,
     rankingScore: 82.9,
-    pinTop: 34,
-    pinLeft: 71,
     availableDays: ['Sat', 'Sun'],
   },
   {
@@ -169,10 +161,9 @@ const DEMO_TUTORS: TutorCard[] = [
     languages: ['English', 'Bengali', 'Hindi'],
     arrangements: [TeachingArrangement.TUTOR_LOCATION],
     batchSizes: [BatchSize.MEDIUM_GROUP, BatchSize.LARGE_GROUP],
-    areaLabel: 'Gariahat Crossing (approx.)',
-    lat: 22.5179,
-    lng: 88.3652,
-    distanceKm: 7.4,
+    areaLabel: 'Nearby locality (approx.)',
+    dLat: -0.038,
+    dLng: -0.032,
     serviceRadiusKm: 10,
     startingFee: 7500,
     billingUnit: 'MONTHLY',
@@ -180,15 +171,43 @@ const DEMO_TUTORS: TutorCard[] = [
     ratingCount: 24,
     verified: true,
     rankingScore: 88.1,
-    pinTop: 74,
-    pinLeft: 66,
     availableDays: ['Mon', 'Wed', 'Fri', 'Sun'],
+  },
+  {
+    id: 'tut-106',
+    initials: 'AS',
+    displayName: 'Arjun Sen',
+    bio: 'Experienced Maths & Physics coach specializing in personalized small-group foundation batches.',
+    qualifications: ['B.Sc. Physics (Hons)', 'M.Sc.'],
+    yearsExperience: 7,
+    subjects: ['Mathematics', 'Physics'],
+    classes: ['Class 6-8', 'Class 9', 'Class 10'],
+    boards: ['CBSE', 'ICSE', 'State Board'],
+    languages: ['English', 'Hindi'],
+    arrangements: [TeachingArrangement.HOME_VISIT, TeachingArrangement.TUTOR_LOCATION],
+    batchSizes: [BatchSize.SMALL_GROUP, BatchSize.MEDIUM_GROUP],
+    areaLabel: 'Nearby locality (approx.)',
+    dLat: 0.005,
+    dLng: -0.007,
+    serviceRadiusKm: 5,
+    startingFee: 3800,
+    billingUnit: 'MONTHLY',
+    ratingAverage: 4.8,
+    ratingCount: 14,
+    verified: true,
+    rankingScore: 91.8,
+    availableDays: ['Mon', 'Tue', 'Thu', 'Sat'],
   },
 ];
 
 @Injectable({ providedIn: 'root' })
 export class TutorCatalogService {
-  readonly tutors = signal<TutorCard[]>(DEMO_TUTORS);
+  readonly centerCoords = signal<{ lat: number; lng: number }>({
+    lat: 22.5726,
+    lng: 88.3639,
+  });
+
+  readonly tutors = signal<TutorCard[]>(this.buildAround(22.5726, 88.3639));
   readonly favourites = signal<string[]>(['tut-101']);
   readonly enquiries = signal<EnquiryRecord[]>([
     {
@@ -228,6 +247,26 @@ export class TutorCatalogService {
     { value: BatchSize.MEDIUM_GROUP, label: 'Medium group batches' },
     { value: BatchSize.LARGE_GROUP, label: 'Large group batches' },
   ];
+
+  setSearchCenter(lat: number, lng: number): void {
+    this.centerCoords.set({ lat, lng });
+    this.tutors.set(this.buildAround(lat, lng));
+  }
+
+  private buildAround(centerLat: number, centerLng: number): TutorCard[] {
+    return TUTOR_SEEDS.map(({ dLat, dLng, ...seed }) => {
+      const lat = Number((centerLat + dLat).toFixed(5));
+      const lng = Number((centerLng + dLng).toFixed(5));
+      const distanceKm = this.haversineKm(centerLat, centerLng, lat, lng);
+      return {
+        ...seed,
+        lat,
+        lng,
+        distanceKm,
+        areaLabel: `${distanceKm} km from selected point (approx.)`,
+      };
+    });
+  }
 
   getById(id: string): TutorCard | undefined {
     return this.tutors().find((t) => t.id === id);
