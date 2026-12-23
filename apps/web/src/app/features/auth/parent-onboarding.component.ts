@@ -181,7 +181,7 @@ export class ParentOnboardingComponent {
   readonly coords = signal<{ lat: number; lng: number } | null>(null);
 
   readonly form = this.fb.nonNullable.group({
-    locality: [this.auth.user()?.locality ?? 'Salt Lake Sector II, Kolkata'],
+    locality: [this.auth.user()?.locality ?? ''],
     parentalConsentAccepted: [true],
     children: this.fb.array([this.createChildGroup()]),
   });
