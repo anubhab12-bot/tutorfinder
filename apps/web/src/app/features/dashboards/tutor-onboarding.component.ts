@@ -93,11 +93,12 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
 
               <label>
                 <span>Schooling / Highest qualification</span>
-                <input
-                  formControlName="schooling"
-                  class="field"
-                  placeholder="e.g. B.Sc. / M.Sc. Mathematics, St. Xavier's / DPS"
-                />
+                <select formControlName="schooling" class="field">
+                  <option value="">Select qualification</option>
+                  @for (q of qualificationOptions; track q) {
+                    <option [value]="q">{{ q }}</option>
+                  }
+                </select>
               </label>
 
               <div class="two-col">
@@ -138,21 +139,58 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
               <h2>2. Subjects, teaching mode, fees &amp; batch preferences</h2>
 
               <div class="two-col">
-                <label>
-                  <span>Subjects taught</span>
-                  <input formControlName="subjects" class="field" placeholder="e.g. Mathematics, Physics" />
-                </label>
-                <label>
-                  <span>Classes</span>
-                  <input formControlName="classes" class="field" placeholder="e.g. Class 9, Class 10" />
-                </label>
+                <div class="group-box">
+                  <span class="label-title">Subjects taught</span>
+                  <select class="field" (change)="addMulti('subjects', $event)">
+                    <option value="">+ Add subject</option>
+                    @for (s of catalog.subjects; track s) {
+                      <option [value]="s" [disabled]="selectedList('subjects').includes(s)">{{ s }}</option>
+                    }
+                  </select>
+                  <div class="chip-grid">
+                    @for (s of selectedList('subjects'); track s) {
+                      <button type="button" class="selected-chip" (click)="removeMulti('subjects', s)">
+                        {{ s }} ×
+                      </button>
+                    }
+                  </div>
+                </div>
+
+                <div class="group-box">
+                  <span class="label-title">Classes</span>
+                  <select class="field" (change)="addMulti('classes', $event)">
+                    <option value="">+ Add class</option>
+                    @for (c of catalog.classes; track c) {
+                      <option [value]="c" [disabled]="selectedList('classes').includes(c)">{{ c }}</option>
+                    }
+                  </select>
+                  <div class="chip-grid">
+                    @for (c of selectedList('classes'); track c) {
+                      <button type="button" class="selected-chip" (click)="removeMulti('classes', c)">
+                        {{ c }} ×
+                      </button>
+                    }
+                  </div>
+                </div>
               </div>
 
               <div class="two-col">
-                <label>
-                  <span>Education boards</span>
-                  <input formControlName="boards" class="field" placeholder="e.g. CBSE, ICSE, State Board" />
-                </label>
+                <div class="group-box">
+                  <span class="label-title">Education boards</span>
+                  <select class="field" (change)="addMulti('boards', $event)">
+                    <option value="">+ Add board</option>
+                    @for (b of catalog.boards; track b) {
+                      <option [value]="b" [disabled]="selectedList('boards').includes(b)">{{ b }}</option>
+                    }
+                  </select>
+                  <div class="chip-grid">
+                    @for (b of selectedList('boards'); track b) {
+                      <button type="button" class="selected-chip" (click)="removeMulti('boards', b)">
+                        {{ b }} ×
+                      </button>
+                    }
+                  </div>
+                </div>
                 <label>
                   <span>Teaching mode</span>
                   <select formControlName="teachingMode" class="field">
@@ -338,6 +376,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
     .label-title { font-size: 12px; font-weight: 700; }
     .chip-grid { display: flex; gap: 10px; flex-wrap: wrap; }
     .check-chip { flex-direction: row; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; background: var(--bg); font-weight: 600; cursor: pointer; }
+    .selected-chip { border: 1px solid #d9d5ff; background: var(--purple-soft); color: var(--purple); border-radius: 20px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .loc-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .notice { background: var(--purple-soft); border: 1px solid #d9d5ff; color: #3c349e; padding: 12px; border-radius: 12px; font-size: 12px; }
     .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
@@ -350,13 +389,25 @@ export class TutorOnboardingComponent {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthStore);
-  private readonly catalog = inject(TutorCatalogService);
+  readonly catalog = inject(TutorCatalogService);
   private readonly router = inject(Router);
 
   readonly TutorCommitment = TutorCommitment;
   readonly TutorOccupation = TutorOccupation;
   readonly BatchGenderMode = BatchGenderMode;
   readonly states = INDIA_STATES;
+  readonly qualificationOptions = [
+    '10th Pass (Secondary)',
+    '12th Pass (Higher Secondary)',
+    'Undergraduate (Pursuing)',
+    'B.A. / B.Com / B.Sc.',
+    'B.Tech / B.E.',
+    'B.Ed.',
+    'M.A. / M.Com / M.Sc.',
+    'M.Tech / M.E.',
+    'Ph.D. / Doctorate',
+    'Other',
+  ];
   readonly detectedCity = signal('');
 
   readonly step = signal(1);
@@ -396,6 +447,29 @@ export class TutorOnboardingComponent {
     radiusKm: [5],
     bio: [''],
   });
+
+  selectedList(control: 'subjects' | 'classes' | 'boards'): string[] {
+    return this.form.controls[control].value
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  addMulti(control: 'subjects' | 'classes' | 'boards', event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const val = select.value.trim();
+    if (!val) return;
+    const current = this.selectedList(control);
+    if (!current.includes(val)) {
+      this.form.controls[control].setValue([...current, val].join(', '));
+    }
+    select.value = '';
+  }
+
+  removeMulti(control: 'subjects' | 'classes' | 'boards', item: string): void {
+    const next = this.selectedList(control).filter((x) => x !== item);
+    this.form.controls[control].setValue(next.join(', '));
+  }
 
   cityOptions(): string[] {
     const selectedState = this.form.controls.state.value;
