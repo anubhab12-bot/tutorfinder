@@ -12,9 +12,15 @@ import { AuthStore } from './core/services/auth.store';
       <div class="wrap nav">
         <a routerLink="/" class="brand">Tutor<span>Finder</span></a>
         <nav class="navlinks" aria-label="Main navigation">
-          <a routerLink="/find-tutors" routerLinkActive="active">Find Tutors</a>
+          @if (!isTutor()) {
+            <a routerLink="/find-tutors" routerLinkActive="active">Find Tutors</a>
+          }
           <a routerLink="/community" routerLinkActive="active">Community</a>
-          <a [routerLink]="auth.isAuthenticated() ? '/tutor/onboarding' : '/register'" routerLinkActive="active">Become a Tutor</a>
+          @if (!auth.isAuthenticated()) {
+            <a routerLink="/register" routerLinkActive="active">Become a Tutor</a>
+          } @else if (isTutor()) {
+            <a routerLink="/tutor/onboarding" routerLinkActive="active">Tutor Profile</a>
+          }
           @if (auth.isAuthenticated()) {
             <a [routerLink]="dashboardLink()" routerLinkActive="active">Dashboard</a>
           }
@@ -60,6 +66,10 @@ import { AuthStore } from './core/services/auth.store';
 export class AppComponent {
   readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
+
+  isTutor(): boolean {
+    return this.auth.user()?.role === UserRole.TUTOR;
+  }
 
   dashboardLink(): string {
     const role = this.auth.user()?.role;
