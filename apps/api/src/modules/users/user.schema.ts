@@ -7,14 +7,14 @@ export class UserEntity {
   @Prop({ required: true, trim: true, maxlength: 120 })
   fullName!: string;
 
-  @Prop({ lowercase: true, trim: true, sparse: true })
+  @Prop({ lowercase: true, trim: true })
   email?: string;
 
-  @Prop({ trim: true, sparse: true })
+  @Prop({ trim: true })
   phone?: string;
 
-  @Prop({ type: String, default: null, select: false })
-  googleId?: string | null;
+  @Prop({ type: String, select: false })
+  googleId?: string;
 
   @Prop({ enum: ['LOCAL', 'GOOGLE', 'MOBILE_OTP'], default: 'LOCAL' })
   authProvider!: 'LOCAL' | 'GOOGLE' | 'MOBILE_OTP';

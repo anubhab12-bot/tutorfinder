@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   Logger,
+  OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -31,7 +32,7 @@ import {
 } from './crypto.util';
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
   private readonly logger = new Logger(AuthService.name);
 
   constructor(
@@ -40,6 +41,18 @@ export class AuthService {
     private readonly parentProfileModel: Model<ParentProfileDocument>,
     private readonly config: ConfigService,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    // Clean up legacy googleId: null docs so MongoDB sparse unique index skips non-Google users
+    try {
+      await this.userModel.updateMany(
+        { googleId: null },
+        { $unset: { googleId: '' } },
+      );
+    } catch (err) {
+      this.logger.warn(`Skipping googleId null cleanup: ${String(err)}`);
+    }
+  }
 
   private get accessSecret(): string {
     return (
@@ -97,17 +110,29 @@ export class AuthService {
     }
 
     const phone = dto.phone ? this.normalizePhone(dto.phone) : undefined;
-    const user = await this.userModel.create({
-      fullName: dto.fullName.trim(),
-      email,
-      phone,
-      authProvider: 'LOCAL',
-      passwordHash: hashPassword(dto.password),
-      role: dto.role,
-      isActive: true,
-      emailVerified: false,
-      phoneVerified: false,
-    });
+    let user: UserDocument;
+    try {
+      user = await this.userModel.create({
+        fullName: dto.fullName.trim(),
+        email,
+        ...(phone ? { phone } : {}),
+        authProvider: 'LOCAL',
+        passwordHash: hashPassword(dto.password),
+        role: dto.role,
+        isActive: true,
+        emailVerified: false,
+        phoneVerified: false,
+      });
+    } catch (err: unknown) {
+      const mongoErr = err as { code?: number; keyPattern?: Record<string, unknown> };
+      if (mongoErr?.code === 11000) {
+        if (mongoErr.keyPattern?.phone) {
+          throw new ConflictException('An account with this mobile number already exists.');
+        }
+        throw new ConflictException('An account with this email already exists.');
+      }
+      throw err;
+    }
 
     if (dto.role === UserRole.PARENT) {
       await this.parentProfileModel.create({
