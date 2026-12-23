@@ -1,13 +1,28 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { UserRole } from '@tutorfinder/contracts';
+import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
+import { StateBannerComponent } from '../../shared/components/state-banner.component';
+
+interface AuthResponse {
+  user: {
+    id: string;
+    fullName: string;
+    email?: string | null;
+    phone?: string | null;
+    role: UserRole;
+    authProvider?: 'LOCAL' | 'GOOGLE' | 'MOBILE_OTP';
+  };
+  accessToken: string;
+  refreshToken: string;
+}
 
 @Component({
   selector: 'tf-register',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, StateBannerComponent],
   template: `
     <section class="form-wrap">
       <div class="card form-card">
@@ -15,6 +30,10 @@ import { AuthStore } from '../../core/services/auth.store';
         <p class="muted">
           Quick sign-up — parents add location and children's details right after creating an account.
         </p>
+
+        @if (errorMessage()) {
+          <tf-state-banner kind="error" title="Could not register" [message]="errorMessage()" />
+        }
 
         <div class="quick-auth">
           <button type="button" class="btn btn-outline" (click)="googleSignup()">
@@ -79,8 +98,8 @@ import { AuthStore } from '../../core/services/auth.store';
             />
           </label>
 
-          <button type="submit" class="btn btn-primary full" [disabled]="form.invalid">
-            Continue
+          <button type="submit" class="btn btn-primary full" [disabled]="form.invalid || saving()">
+            {{ saving() ? 'Creating account...' : 'Continue' }}
           </button>
         </form>
 
@@ -110,9 +129,13 @@ import { AuthStore } from '../../core/services/auth.store';
 })
 export class RegisterComponent {
   private readonly fb = inject(FormBuilder);
+  private readonly api = inject(ApiService);
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
   readonly UserRole = UserRole;
+
+  readonly saving = signal(false);
+  readonly errorMessage = signal('');
 
   readonly form = this.fb.nonNullable.group({
     fullName: ['', [Validators.required, Validators.minLength(2)]],
@@ -152,36 +175,48 @@ export class RegisterComponent {
   }
 
   submit(): void {
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.saving()) return;
     const raw = this.form.getRawValue();
-    const saved = this.auth.findSavedProfile(raw.role, {
-      email: raw.email,
-      phone: raw.phone || undefined,
-      authProvider: 'LOCAL',
-    });
-    const user = {
-      ...saved,
-      id: saved?.id ?? 'registered-user',
-      fullName: raw.fullName,
-      email: raw.email,
-      phone: raw.phone || saved?.phone || undefined,
-      pincode: raw.pincode || saved?.pincode || undefined,
-      role: raw.role,
-      authProvider: 'LOCAL' as const,
-      children: saved?.children ?? [],
-    };
-    this.auth.setSession(user, 'preview-session-token');
+    this.saving.set(true);
+    this.errorMessage.set('');
 
-    if (raw.role === UserRole.TUTOR && user.tutorProfileId) {
-      this.router.navigate(['/tutor', user.tutorProfileId]);
-      return;
-    }
-    if (raw.role === UserRole.PARENT && user.children.length > 0) {
-      this.router.navigate(['/find-tutors'], { queryParams: { suggested: 1 } });
-      return;
-    }
-    this.router.navigateByUrl(
-      raw.role === UserRole.TUTOR ? '/tutor/onboarding' : '/parent/onboarding',
-    );
+    this.api
+      .post<AuthResponse>('/auth/register', {
+        fullName: raw.fullName.trim(),
+        email: raw.email.trim(),
+        password: raw.password,
+        phone: raw.phone?.trim() || undefined,
+        role: raw.role,
+      })
+      .subscribe({
+        next: (res) => {
+          this.saving.set(false);
+          this.auth.setSession(
+            {
+              id: res.user.id,
+              fullName: res.user.fullName,
+              email: res.user.email ?? raw.email,
+              phone: res.user.phone ?? (raw.phone || undefined),
+              pincode: raw.pincode || undefined,
+              role: res.user.role,
+              authProvider: res.user.authProvider ?? 'LOCAL',
+              children: [],
+            },
+            res.accessToken,
+          );
+          this.router.navigateByUrl(
+            raw.role === UserRole.TUTOR ? '/tutor/onboarding' : '/parent/onboarding',
+          );
+        },
+        error: (err: { error?: { message?: string | string[] } }) => {
+          this.saving.set(false);
+          const msg = err?.error?.message;
+          this.errorMessage.set(
+            Array.isArray(msg)
+              ? msg.join(', ')
+              : (msg ?? 'Unable to connect to server. Please try again in a moment.'),
+          );
+        },
+      });
   }
 }

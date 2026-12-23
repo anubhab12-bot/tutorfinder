@@ -59,6 +59,15 @@ export class ParentProfileEntity {
   phone?: string;
 
   @Prop({ trim: true })
+  state?: string;
+
+  @Prop({ trim: true })
+  city?: string;
+
+  @Prop({ trim: true })
+  pincode?: string;
+
+  @Prop({ trim: true })
   locality?: string;
 
   @Prop({ type: Number, default: null })

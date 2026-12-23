@@ -1,9 +1,39 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { UserRole } from '@tutorfinder/contracts';
+import { ChildRequirement, UserRole } from '@tutorfinder/contracts';
+import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
 import { StateBannerComponent } from '../../shared/components/state-banner.component';
+
+interface AuthResponse {
+  user: {
+    id: string;
+    fullName: string;
+    email?: string | null;
+    phone?: string | null;
+    role: UserRole;
+    authProvider?: 'LOCAL' | 'GOOGLE' | 'MOBILE_OTP';
+  };
+  accessToken: string;
+  refreshToken: string;
+}
+
+interface ParentMeResponse {
+  state?: string;
+  city?: string;
+  pincode?: string;
+  locality?: string;
+  defaultLat?: number | null;
+  defaultLng?: number | null;
+  locationConsentGranted?: boolean;
+  children?: ChildRequirement[];
+}
+
+interface TutorMeResponse {
+  _id?: string;
+  id?: string;
+}
 
 @Component({
   selector: 'tf-login',
@@ -53,8 +83,8 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
                 <option [value]="UserRole.ADMIN">Admin</option>
               </select>
             </label>
-            <button type="submit" class="btn btn-primary full" [disabled]="emailForm.invalid">
-              Sign in
+            <button type="submit" class="btn btn-primary full" [disabled]="emailForm.invalid || loading()">
+              {{ loading() ? 'Signing in...' : 'Sign in' }}
             </button>
           </form>
         } @else {
@@ -108,12 +138,14 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
 })
 export class LoginComponent {
   private readonly fb = inject(FormBuilder);
+  private readonly api = inject(ApiService);
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
   readonly UserRole = UserRole;
 
   readonly mode = signal<'email' | 'mobile'>('email');
   readonly otpSent = signal(false);
+  readonly loading = signal(false);
   readonly statusMessage = signal('');
 
   readonly emailForm = this.fb.nonNullable.group({
@@ -183,39 +215,106 @@ export class LoginComponent {
   }
 
   submitEmail(): void {
-    if (this.emailForm.invalid) return;
-    const { email, role } = this.emailForm.getRawValue();
-    const saved = this.auth.findSavedProfile(role, {
-      email,
-      authProvider: 'LOCAL',
-    });
-    const user = saved ?? {
-      id: 'preview-user',
-      fullName: email.split('@')[0],
-      email,
-      role,
-      authProvider: 'LOCAL' as const,
-      children: [],
-    };
-    this.auth.setSession(user, 'preview-session-token');
+    if (this.emailForm.invalid || this.loading()) return;
+    const { email, password } = this.emailForm.getRawValue();
+    this.loading.set(true);
+    this.statusMessage.set('');
 
-    if (role === UserRole.ADMIN) {
-      this.router.navigateByUrl('/admin');
-      return;
-    }
-    if (role === UserRole.TUTOR) {
-      if (user.tutorProfileId) {
-        this.router.navigate(['/tutor', user.tutorProfileId]);
-        return;
-      }
-      this.router.navigateByUrl('/tutor/onboarding');
-      return;
-    }
-    if (user.children && user.children.length > 0) {
-      this.navigateParentWithSuggestions(user.children[0]);
-      return;
-    }
-    this.router.navigateByUrl('/parent/onboarding');
+    this.api
+      .post<AuthResponse>('/auth/login', {
+        email: email.trim(),
+        password,
+      })
+      .subscribe({
+        next: (res) => {
+          this.auth.setSession(
+            {
+              id: res.user.id,
+              fullName: res.user.fullName,
+              email: res.user.email ?? email,
+              phone: res.user.phone ?? undefined,
+              role: res.user.role,
+              authProvider: res.user.authProvider ?? 'LOCAL',
+              children: [],
+            },
+            res.accessToken,
+          );
+
+          if (res.user.role === UserRole.ADMIN) {
+            this.loading.set(false);
+            this.router.navigateByUrl('/admin');
+            return;
+          }
+
+          if (res.user.role === UserRole.TUTOR) {
+            this.api.get<TutorMeResponse>('/tutors/me').subscribe({
+              next: (profile) => {
+                this.loading.set(false);
+                const profileId = profile._id ?? profile.id;
+                if (profileId) {
+                  const current = this.auth.user();
+                  if (current) {
+                    this.auth.setSession(
+                      { ...current, tutorProfileId: profileId },
+                      res.accessToken,
+                    );
+                  }
+                  this.router.navigate(['/tutor', profileId]);
+                  return;
+                }
+                this.router.navigateByUrl('/tutor/onboarding');
+              },
+              error: () => {
+                this.loading.set(false);
+                this.router.navigateByUrl('/tutor/onboarding');
+              },
+            });
+            return;
+          }
+
+          // PARENT — check saved profile in MongoDB
+          this.api.get<ParentMeResponse | null>('/parents/me').subscribe({
+            next: (profile) => {
+              this.loading.set(false);
+              if (profile && profile.children && profile.children.length > 0) {
+                const current = this.auth.user();
+                if (current) {
+                  this.auth.setSession(
+                    {
+                      ...current,
+                      state: profile.state,
+                      city: profile.city,
+                      pincode: profile.pincode,
+                      locality: profile.locality,
+                      defaultLat: profile.defaultLat,
+                      defaultLng: profile.defaultLng,
+                      locationConsentGranted: profile.locationConsentGranted,
+                      children: profile.children,
+                    },
+                    res.accessToken,
+                  );
+                }
+                this.navigateParentWithSuggestions(profile.children[0]);
+                return;
+              }
+              this.router.navigateByUrl('/parent/onboarding');
+            },
+            error: () => {
+              this.loading.set(false);
+              this.router.navigateByUrl('/parent/onboarding');
+            },
+          });
+        },
+        error: (err: { error?: { message?: string | string[] } }) => {
+          this.loading.set(false);
+          const msg = err?.error?.message;
+          this.statusMessage.set(
+            Array.isArray(msg)
+              ? msg.join(', ')
+              : (msg ?? 'Invalid email or password.'),
+          );
+        },
+      });
   }
 
   private navigateParentWithSuggestions(firstChild?: {

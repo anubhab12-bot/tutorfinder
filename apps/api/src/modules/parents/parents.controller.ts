@@ -38,6 +38,18 @@ import { ParentProfileDocument, ParentProfileEntity } from './parent.schema';
 class UpdateParentProfileDto {
   @IsOptional()
   @IsString()
+  state?: string;
+
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @IsOptional()
+  @IsString()
+  pincode?: string;
+
+  @IsOptional()
+  @IsString()
   locality?: string;
 
   @IsOptional()
