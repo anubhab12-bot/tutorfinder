@@ -250,7 +250,11 @@ export class ParentOnboardingComponent {
     pincode: [this.auth.user()?.pincode ?? '', [Validators.pattern(/^\d{6}$/)]],
     locality: [this.auth.user()?.locality ?? ''],
     parentalConsentAccepted: [true],
-    children: this.fb.array([this.createChildGroup()]),
+    children: this.fb.array(
+      this.auth.user()?.children && this.auth.user()!.children!.length > 0
+        ? this.auth.user()!.children!.map((c) => this.createChildGroup(c))
+        : [this.createChildGroup()],
+    ),
   });
 
   cityOptions(): string[] {
@@ -267,18 +271,18 @@ export class ParentOnboardingComponent {
     return this.form.controls.children;
   }
 
-  private createChildGroup() {
+  private createChildGroup(existing?: Partial<ChildRequirement>) {
     return this.fb.nonNullable.group({
-      name: ['', Validators.required],
-      age: [14],
-      schoolName: ['', Validators.required],
-      gender: [ChildGender.PREFER_NOT_TO_SAY, Validators.required],
-      okWithCoEdBatch: [true],
-      classLevel: ['Class 10', Validators.required],
-      board: ['CBSE', Validators.required],
-      primarySubject: ['Mathematics', Validators.required],
-      preferredBatchSize: [BatchSize.SMALL_GROUP, Validators.required],
-      preferredArrangement: [TeachingArrangement.HOME_VISIT, Validators.required],
+      name: [existing?.name ?? '', Validators.required],
+      age: [existing?.age ?? 14],
+      schoolName: [existing?.schoolName ?? '', Validators.required],
+      gender: [existing?.gender ?? ChildGender.PREFER_NOT_TO_SAY, Validators.required],
+      okWithCoEdBatch: [existing?.okWithCoEdBatch ?? true],
+      classLevel: [existing?.classLevel ?? 'Class 10', Validators.required],
+      board: [existing?.board ?? 'CBSE', Validators.required],
+      primarySubject: [existing?.subjects?.[0] ?? 'Mathematics', Validators.required],
+      preferredBatchSize: [existing?.preferredBatchSize ?? BatchSize.SMALL_GROUP, Validators.required],
+      preferredArrangement: [existing?.preferredArrangement ?? TeachingArrangement.HOME_VISIT, Validators.required],
     });
   }
 

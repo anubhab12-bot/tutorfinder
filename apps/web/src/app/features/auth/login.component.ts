@@ -128,17 +128,23 @@ export class LoginComponent {
   });
 
   signInWithGoogle(): void {
-    this.auth.setSession(
-      {
-        id: 'google-preview-user',
-        fullName: 'Google User',
-        email: 'parent.google@example.com',
-        role: UserRole.PARENT,
-        authProvider: 'GOOGLE',
-        children: [],
-      },
-      'preview-google-session',
-    );
+    const saved = this.auth.findSavedProfile(UserRole.PARENT, {
+      email: 'parent.google@example.com',
+      authProvider: 'GOOGLE',
+    });
+    const user = saved ?? {
+      id: 'google-preview-user',
+      fullName: 'Google User',
+      email: 'parent.google@example.com',
+      role: UserRole.PARENT,
+      authProvider: 'GOOGLE' as const,
+      children: [],
+    };
+    this.auth.setSession(user, 'preview-google-session');
+    if (user.children && user.children.length > 0) {
+      this.navigateParentWithSuggestions(user.children[0]);
+      return;
+    }
     this.router.navigateByUrl('/parent/onboarding');
   }
 
@@ -156,41 +162,77 @@ export class LoginComponent {
   verifyOtp(): void {
     if (this.otpForm.invalid) return;
     const { phone } = this.otpForm.getRawValue();
-    this.auth.setSession(
-      {
-        id: 'mobile-preview-user',
-        fullName: `Parent (${phone.slice(-4)})`,
-        phone,
-        role: UserRole.PARENT,
-        authProvider: 'MOBILE_OTP',
-        children: [],
-      },
-      'preview-otp-session',
-    );
+    const saved = this.auth.findSavedProfile(UserRole.PARENT, {
+      phone,
+      authProvider: 'MOBILE_OTP',
+    });
+    const user = saved ?? {
+      id: 'mobile-preview-user',
+      fullName: `Parent (${phone.slice(-4)})`,
+      phone,
+      role: UserRole.PARENT,
+      authProvider: 'MOBILE_OTP' as const,
+      children: [],
+    };
+    this.auth.setSession(user, 'preview-otp-session');
+    if (user.children && user.children.length > 0) {
+      this.navigateParentWithSuggestions(user.children[0]);
+      return;
+    }
     this.router.navigateByUrl('/parent/onboarding');
   }
 
   submitEmail(): void {
     if (this.emailForm.invalid) return;
     const { email, role } = this.emailForm.getRawValue();
-    this.auth.setSession(
-      {
-        id: 'preview-user',
-        fullName: email.split('@')[0],
-        email,
-        role,
-        authProvider: 'LOCAL',
-        children: [],
-      },
-      'preview-session-token',
-    );
+    const saved = this.auth.findSavedProfile(role, {
+      email,
+      authProvider: 'LOCAL',
+    });
+    const user = saved ?? {
+      id: 'preview-user',
+      fullName: email.split('@')[0],
+      email,
+      role,
+      authProvider: 'LOCAL' as const,
+      children: [],
+    };
+    this.auth.setSession(user, 'preview-session-token');
 
-    const target =
-      role === UserRole.ADMIN
-        ? '/admin'
-        : role === UserRole.TUTOR
-          ? '/tutor/onboarding'
-          : '/parent/onboarding';
-    this.router.navigateByUrl(target);
+    if (role === UserRole.ADMIN) {
+      this.router.navigateByUrl('/admin');
+      return;
+    }
+    if (role === UserRole.TUTOR) {
+      if (user.tutorProfileId) {
+        this.router.navigate(['/tutor', user.tutorProfileId]);
+        return;
+      }
+      this.router.navigateByUrl('/tutor/onboarding');
+      return;
+    }
+    if (user.children && user.children.length > 0) {
+      this.navigateParentWithSuggestions(user.children[0]);
+      return;
+    }
+    this.router.navigateByUrl('/parent/onboarding');
+  }
+
+  private navigateParentWithSuggestions(firstChild?: {
+    subjects?: string[];
+    classLevel?: string;
+    preferredBatchSize?: string;
+    okWithCoEdBatch?: boolean;
+  }): void {
+    this.router.navigate(['/find-tutors'], {
+      queryParams: {
+        suggested: 1,
+        subject: firstChild?.subjects?.[0] ?? null,
+        classLevel: firstChild?.classLevel ?? null,
+        batchSize: firstChild?.preferredBatchSize ?? null,
+        sameGenderOnly:
+          firstChild && firstChild.okWithCoEdBatch === false ? 1 : null,
+      },
+    });
   }
 }
