@@ -1703,6 +1703,199 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     });
   }
 
+  @Post(':id/reviews')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.PARENT, UserRole.TUTOR)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Submit or update guardian star rating and optional feedback comment' })
+  async submitReview(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') tutorId: string,
+    @Body() body: { rating?: number; comment?: string },
+  ) {
+    const rating = Math.round(Number(body?.rating));
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+      throw new BadRequestException('Rating must be between 1 and 5 stars.');
+    }
+    const comment = (body?.comment ?? '').trim().slice(0, 600);
+
+    const profile = await this.tutorModel.findById(tutorId);
+    if (!profile) throw new NotFoundException('Tutor profile not found.');
+    if (profile.userId === req.user!.sub) {
+      throw new ForbiddenException('You cannot review your own profile.');
+    }
+
+    const callerUser = this.userModel
+      ? await this.userModel.findById(req.user!.sub).select('fullName').lean()
+      : null;
+    const parentName = callerUser?.fullName || 'Guardian';
+
+    const reviews = [...(profile.reviews ?? [])];
+    const existingIdx = reviews.findIndex((r) => r.parentUserId === req.user!.sub);
+    const entry = {
+      id: existingIdx !== -1 ? reviews[existingIdx].id : randomUUID(),
+      parentUserId: req.user!.sub,
+      parentName,
+      rating,
+      comment,
+      createdAt: new Date(),
+    };
+    if (existingIdx !== -1) {
+      reviews[existingIdx] = entry;
+    } else {
+      reviews.unshift(entry);
+    }
+
+    const sum = reviews.reduce((acc, r) => acc + r.rating, 0);
+    profile.reviews = reviews;
+    profile.ratingCount = reviews.length;
+    profile.ratingAverage = Math.round((sum / reviews.length) * 10) / 10;
+    profile.markModified('reviews');
+    await profile.save();
+
+    if (this.notifications) {
+      await this.notifications.notifyUser(profile.userId, {
+        type: 'SEAT_BOOKED',
+        title: `New ${rating}★ feedback from ${parentName}`,
+        body: comment ? comment.slice(0, 120) : `${parentName} rated you ${rating}/5 stars.`,
+        link: `/tutor/${String(profile._id)}`,
+      });
+    }
+
+    return {
+      ratingAverage: profile.ratingAverage,
+      ratingCount: profile.ratingCount,
+      reviews: profile.reviews,
+    };
+  }
+
+  @Post('calendar-slots')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.TUTOR)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Add a real tuition calendar time slot' })
+  async addCalendarSlot(
+    @Req() req: AuthenticatedRequest,
+    @Body()
+    body: {
+      date?: string;
+      startTime?: string;
+      endTime?: string;
+      title?: string;
+    },
+  ) {
+    const date = (body?.date ?? '').trim();
+    const startTime = (body?.startTime ?? '').trim();
+    const endTime = (body?.endTime ?? '').trim();
+    const title = (body?.title ?? 'Tuition Session').trim().slice(0, 120);
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new BadRequestException('Valid date (YYYY-MM-DD) is required.');
+    }
+    if (!/^\d{2}:\d{2}$/.test(startTime) || !/^\d{2}:\d{2}$/.test(endTime)) {
+      throw new BadRequestException('Valid startTime and endTime (HH:mm) are required.');
+    }
+
+    const profile = await this.tutorModel.findOne({ userId: req.user!.sub });
+    if (!profile) throw new NotFoundException('Tutor profile not found.');
+
+    const slots = [...(profile.tuitionSlots ?? [])];
+    slots.push({
+      slotId: randomUUID(),
+      date,
+      startTime,
+      endTime,
+      title: title || 'Tuition Session',
+      bookedByParentId: null,
+      bookedByName: null,
+      bookedAt: null,
+    });
+    slots.sort((a, b) =>
+      `${a.date}T${a.startTime}`.localeCompare(`${b.date}T${b.startTime}`),
+    );
+    profile.tuitionSlots = slots;
+    profile.markModified('tuitionSlots');
+    await profile.save();
+
+    return { tuitionSlots: profile.tuitionSlots };
+  }
+
+  @Delete('calendar-slots/:slotId')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.TUTOR)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Remove a tuition calendar time slot' })
+  async deleteCalendarSlot(
+    @Req() req: AuthenticatedRequest,
+    @Param('slotId') slotId: string,
+  ) {
+    const profile = await this.tutorModel.findOne({ userId: req.user!.sub });
+    if (!profile) throw new NotFoundException('Tutor profile not found.');
+
+    profile.tuitionSlots = (profile.tuitionSlots ?? []).filter(
+      (s) => s.slotId !== slotId,
+    );
+    profile.markModified('tuitionSlots');
+    await profile.save();
+
+    return { tuitionSlots: profile.tuitionSlots };
+  }
+
+  @Post(':id/calendar-slots/:slotId/book')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.PARENT, UserRole.TUTOR)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Guardian books an available tuition time slot on the calendar' })
+  async bookCalendarSlot(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') tutorId: string,
+    @Param('slotId') slotId: string,
+  ) {
+    const callerUser = this.userModel
+      ? await this.userModel.findById(req.user!.sub).select('fullName').lean()
+      : null;
+    const bookedByName = callerUser?.fullName || 'Guardian';
+
+    const updated = await this.tutorModel.findOneAndUpdate(
+      {
+        _id: tutorId,
+        tuitionSlots: {
+          $elemMatch: {
+            slotId,
+            bookedByParentId: null,
+          },
+        },
+      },
+      {
+        $set: {
+          'tuitionSlots.$.bookedByParentId': req.user!.sub,
+          'tuitionSlots.$.bookedByName': bookedByName,
+          'tuitionSlots.$.bookedAt': new Date(),
+        },
+      },
+      { new: true },
+    );
+
+    if (!updated) {
+      throw new BadRequestException('This tuition time slot is already booked or unavailable.');
+    }
+
+    const bookedSlot = (updated.tuitionSlots ?? []).find((s) => s.slotId === slotId);
+    if (this.notifications && bookedSlot) {
+      await this.notifications.notifyUser(updated.userId, {
+        type: 'SEAT_BOOKED',
+        title: `Tuition time booked: ${bookedSlot.date} ${bookedSlot.startTime}`,
+        body: `${bookedByName} booked ${bookedSlot.title} (${bookedSlot.startTime} – ${bookedSlot.endTime}).`,
+        link: `/tutor/${String(updated._id)}`,
+      });
+    }
+
+    return {
+      tuitionSlots: updated.tuitionSlots ?? [],
+      bookedSlot,
+    };
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get public tutor profile (privacy-safe)' })
   async getPublicProfile(@Req() req: Request, @Param('id') id: string) {
@@ -1783,8 +1976,10 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
           : (doc.availableTimeSlots ?? []),
       verificationNotice:
         'Identity and qualification documents reviewed by TutorFinder. Does not constitute a criminal background check or guarantee of academic outcomes.',
-      ratingAverage: doc.ratingCount >= 3 ? doc.ratingAverage : null,
+      ratingAverage: doc.ratingCount >= 1 ? doc.ratingAverage : null,
       ratingCount: doc.ratingCount,
+      reviews: hidePersonal ? [] : (doc.reviews ?? []),
+      tuitionSlots: hidePersonal ? [] : (doc.tuitionSlots ?? []),
       isAcceptingStudents: doc.isAcceptingStudents ?? true,
       phoneOptIn: hidePersonal ? false : doc.phoneOptIn,
       contactPhone: hidePersonal ? '' : contactPhone,

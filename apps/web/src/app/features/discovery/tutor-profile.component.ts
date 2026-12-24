@@ -17,9 +17,11 @@ import { CommunityStore } from '../../core/services/community.store';
 import { GeocodingService } from '../../core/services/geocoding.service';
 import { NotificationsStore } from '../../core/services/notifications.store';
 import {
+  TuitionSlotView,
   TutorBatchView,
   TutorCard,
   TutorCatalogService,
+  TutorReviewView,
 } from '../../core/services/tutor-catalog.service';
 import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-map.component';
 import { StateBannerComponent } from '../../shared/components/state-banner.component';
@@ -55,6 +57,8 @@ interface PublicTutorApiResponse {
   isAcceptingStudents?: boolean;
   contactPhone?: string;
   contactPhoneUnlocked?: boolean;
+  reviews?: TutorReviewView[];
+  tuitionSlots?: TuitionSlotView[];
 }
 
 interface TutorMetricsApiResponse {
@@ -361,6 +365,201 @@ interface TutorMetricsApiResponse {
                 <strong class="fee-amt">₹{{ t.startingFee }}</strong>
               </div>
             </article>
+
+            @if (!isPeerTutorView()) {
+              <article class="card section-card">
+                <div class="sec-head-row">
+                  <h2>Guardian Feedback &amp; Ratings</h2>
+                  <span class="rating-summary">
+                    {{ t.ratingAverage ? t.ratingAverage + ' ★ (' + t.ratingCount + ')' : 'No ratings yet' }}
+                  </span>
+                </div>
+
+                @if (!isOwnProfile() && auth.isAuthenticated()) {
+                  <div class="feedback-form-box">
+                    <div class="star-picker" role="radiogroup" aria-label="Rate tutor from 1 to 5 stars">
+                      @for (star of [1, 2, 3, 4, 5]; track star) {
+                        <button
+                          type="button"
+                          class="star-btn"
+                          [class.active]="reviewRating() >= star"
+                          [attr.aria-label]="star + ' stars'"
+                          (click)="reviewRating.set(star)"
+                        >
+                          ★
+                        </button>
+                      }
+                      <span class="muted small">{{ reviewRating() }} / 5</span>
+                    </div>
+                    <textarea
+                      rows="2"
+                      class="field"
+                      [value]="reviewComment()"
+                      (input)="reviewComment.set($any($event.target).value)"
+                      placeholder="Optional comment about teaching style, clarity, or punctuality..."
+                    ></textarea>
+                    <div class="feedback-foot">
+                      <button
+                        type="button"
+                        class="btn btn-primary"
+                        [disabled]="submittingReview()"
+                        (click)="submitReview()"
+                      >
+                        {{ submittingReview() ? 'Submitting...' : 'Submit Feedback' }}
+                      </button>
+                      @if (reviewStatus()) {
+                        <span class="booking-ok">{{ reviewStatus() }}</span>
+                      }
+                    </div>
+                  </div>
+                }
+
+                @if (!t.reviews || t.reviews.length === 0) {
+                  <p class="muted small">No feedback submitted yet.</p>
+                } @else {
+                  <div class="reviews-list">
+                    @for (rev of t.reviews; track rev.id) {
+                      <div class="review-item">
+                        <div class="review-top">
+                          <strong>{{ rev.parentName }}</strong>
+                          <span class="review-stars">{{ '★'.repeat(rev.rating) }}{{ '☆'.repeat(5 - rev.rating) }}</span>
+                          <small class="muted">{{ rev.createdAt | date: 'mediumDate' }}</small>
+                        </div>
+                        @if (rev.comment) {
+                          <p class="review-comment">{{ rev.comment }}</p>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+              </article>
+
+              <article class="card section-card">
+                <div class="sec-head-row">
+                  <h2>Tuition Schedule Calendar</h2>
+                  <div class="cal-nav">
+                    <button type="button" class="btn btn-outline cal-nav-btn" (click)="shiftCalendarMonth(-1)">‹</button>
+                    <strong>{{ calendarMonthLabel() }}</strong>
+                    <button type="button" class="btn btn-outline cal-nav-btn" (click)="shiftCalendarMonth(1)">›</button>
+                  </div>
+                </div>
+                <p class="muted small">
+                  {{
+                    isOwnProfile()
+                      ? 'Add real available dates & tuition time slots for guardians to book.'
+                      : 'Select a highlighted date to view and book an available tuition time.'
+                  }}
+                </p>
+
+                <div class="cal-weekdays">
+                  @for (wd of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; track wd) {
+                    <span>{{ wd }}</span>
+                  }
+                </div>
+                <div class="cal-grid">
+                  @for (cell of calendarCells(); track $index) {
+                    @if (!cell) {
+                      <span class="cal-empty"></span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="cal-day"
+                        [class.selected]="selectedCalendarDate() === cell.iso"
+                        [class.has-open]="cell.openCount > 0"
+                        [class.has-booked]="cell.openCount === 0 && cell.bookedCount > 0"
+                        (click)="selectedCalendarDate.set(cell.iso)"
+                      >
+                        <span>{{ cell.day }}</span>
+                        @if (cell.openCount > 0) {
+                          <i class="cal-dot open"></i>
+                        } @else if (cell.bookedCount > 0) {
+                          <i class="cal-dot booked"></i>
+                        }
+                      </button>
+                    }
+                  }
+                </div>
+
+                @if (isOwnProfile()) {
+                  <div class="cal-add-box">
+                    <strong>Add Time Slot ({{ selectedCalendarDate() }})</strong>
+                    <div class="cal-add-grid">
+                      <input
+                        #slotStartInput
+                        type="time"
+                        class="field"
+                        value="17:00"
+                        aria-label="Start time"
+                      />
+                      <input
+                        #slotEndInput
+                        type="time"
+                        class="field"
+                        value="18:00"
+                        aria-label="End time"
+                      />
+                      <input
+                        #slotTitleInput
+                        type="text"
+                        class="field"
+                        placeholder="e.g. Class 12 Maths"
+                        aria-label="Session title"
+                      />
+                      <button
+                        type="button"
+                        class="btn btn-primary"
+                        [disabled]="savingSlot()"
+                        (click)="addCalendarSlot(selectedCalendarDate(), slotStartInput.value, slotEndInput.value, slotTitleInput.value)"
+                      >
+                        {{ savingSlot() ? 'Adding...' : 'Add Slot' }}
+                      </button>
+                    </div>
+                  </div>
+                }
+
+                <div class="cal-slots-list">
+                  <strong>Slots on {{ selectedCalendarDate() }}</strong>
+                  @if (slotsForSelectedDate().length === 0) {
+                    <p class="muted small">No tuition slots scheduled on this date.</p>
+                  } @else {
+                    @for (sl of slotsForSelectedDate(); track sl.slotId) {
+                      <div class="cal-slot-row">
+                        <div>
+                          <strong>{{ sl.startTime }} – {{ sl.endTime }}</strong>
+                          <span class="muted small"> · {{ sl.title }}</span>
+                          @if (sl.bookedByParentId) {
+                            <span class="slot-booked-tag">
+                              {{ isOwnProfile() ? 'Booked by ' + (sl.bookedByName || 'Guardian') : 'Booked ✓' }}
+                            </span>
+                          }
+                        </div>
+                        @if (isOwnProfile()) {
+                          <button
+                            type="button"
+                            class="release-btn"
+                            (click)="deleteCalendarSlot(sl.slotId)"
+                          >
+                            Remove
+                          </button>
+                        } @else if (!sl.bookedByParentId) {
+                          <button
+                            type="button"
+                            class="btn btn-primary cal-book-btn"
+                            [disabled]="bookingSlotId() === sl.slotId"
+                            (click)="bookCalendarSlot(sl.slotId)"
+                          >
+                            {{ bookingSlotId() === sl.slotId ? 'Booking...' : 'Book Time' }}
+                          </button>
+                        }
+                      </div>
+                    }
+                  }
+                  @if (calendarStatus()) {
+                    <p class="booking-ok">{{ calendarStatus() }}</p>
+                  }
+                </div>
+              </article>
+            }
           </div>
 
           <aside class="side-col">
@@ -1126,6 +1325,35 @@ interface TutorMetricsApiResponse {
     .chip { background: var(--bg); border: 1px solid var(--line); padding: 6px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; }
     .fee-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
     .fee-amt { font-size: 22px; color: var(--purple); }
+    .sec-head-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .rating-summary { font-size: 13px; font-weight: 700; color: var(--purple); }
+    .feedback-form-box { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); margin: 12px 0; }
+    .star-picker { display: flex; align-items: center; gap: 4px; }
+    .star-btn { border: 0; background: transparent; font-size: 24px; color: #d1d5db; cursor: pointer; padding: 0 2px; line-height: 1; }
+    .star-btn.active { color: #f59e0b; }
+    .feedback-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .reviews-list { display: grid; gap: 10px; margin-top: 12px; }
+    .review-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
+    .review-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .review-stars { color: #f59e0b; font-size: 13px; letter-spacing: 1px; }
+    .review-comment { margin: 0; font-size: 13px; color: var(--ink); }
+    .cal-nav { display: flex; align-items: center; gap: 8px; }
+    .cal-nav-btn { padding: 4px 10px; font-size: 15px; line-height: 1; }
+    .cal-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 11px; font-weight: 700; color: var(--muted); margin-top: 10px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 6px; }
+    .cal-day { height: 38px; border: 1px solid var(--line); background: var(--white); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--ink); }
+    .cal-day.has-open { border-color: #a7f3d0; background: #f0fdf4; }
+    .cal-day.selected { border-color: var(--purple); background: var(--purple-soft); color: var(--purple); font-weight: 800; }
+    .cal-dot { width: 5px; height: 5px; border-radius: 50%; display: block; }
+    .cal-dot.open { background: #10b981; }
+    .cal-dot.booked { background: #9ca3af; }
+    .cal-add-box { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); display: grid; gap: 8px; }
+    .cal-add-grid { display: grid; grid-template-columns: 1fr 1fr 1.5fr auto; gap: 8px; }
+    .cal-slots-list { margin-top: 12px; display: grid; gap: 8px; }
+    .cal-slot-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; flex-wrap: wrap; }
+    .slot-booked-tag { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; color: var(--green); background: var(--green-soft); padding: 2px 8px; border-radius: 999px; }
+    .cal-book-btn { padding: 6px 12px; font-size: 12px; }
+    @media (max-width: 640px) { .cal-add-grid { grid-template-columns: 1fr 1fr; } }
     .map-box { margin-top: 10px; }
     .travel-box { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
     .travel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
@@ -1286,6 +1514,17 @@ export class TutorProfileComponent {
   readonly savingCarryoverSchedule = signal(false);
   readonly carryoverNotice = signal('');
   readonly respondingCarryover = signal(false);
+  readonly reviewRating = signal(5);
+  readonly reviewComment = signal('');
+  readonly submittingReview = signal(false);
+  readonly reviewStatus = signal('');
+  readonly calendarMonth = signal(
+    new Date(new Date().getFullYear(), new Date().getMonth(), 1),
+  );
+  readonly selectedCalendarDate = signal(new Date().toISOString().slice(0, 10));
+  readonly savingSlot = signal(false);
+  readonly bookingSlotId = signal<string | null>(null);
+  readonly calendarStatus = signal('');
   readonly pendingRelease = signal<{
     batchId: string;
     batchName: string;
@@ -1454,6 +1693,8 @@ export class TutorProfileComponent {
           isAcceptingStudents: doc.isAcceptingStudents ?? true,
           contactPhone: doc.contactPhone,
           contactPhoneUnlocked: doc.contactPhoneUnlocked ?? false,
+          reviews: doc.reviews ?? [],
+          tuitionSlots: doc.tuitionSlots ?? [],
           rankingScore: 95,
           availableDays: doc.availableDays?.length
             ? doc.availableDays
@@ -1829,6 +2070,159 @@ export class TutorProfileComponent {
     if (Number.isNaN(d.getTime())) return '';
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  submitReview(): void {
+    const t = this.tutor();
+    if (!t || this.submittingReview()) return;
+    this.submittingReview.set(true);
+    this.reviewStatus.set('');
+    this.api
+      .post<{
+        ratingAverage: number;
+        ratingCount: number;
+        reviews: TutorReviewView[];
+      }>(`/tutors/${t.id}/reviews`, {
+        rating: this.reviewRating(),
+        comment: this.reviewComment().trim(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.submittingReview.set(false);
+          this.reviewComment.set('');
+          this.tutor.set({
+            ...t,
+            ratingAverage: res.ratingAverage,
+            ratingCount: res.ratingCount,
+            reviews: res.reviews,
+          });
+          this.reviewStatus.set('Thank you! Your feedback has been published.');
+        },
+        error: () => this.submittingReview.set(false),
+      });
+  }
+
+  calendarMonthLabel(): string {
+    return this.calendarMonth().toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric',
+    });
+  }
+
+  shiftCalendarMonth(delta: number): void {
+    const cur = this.calendarMonth();
+    this.calendarMonth.set(new Date(cur.getFullYear(), cur.getMonth() + delta, 1));
+  }
+
+  calendarCells(): ({
+    day: number;
+    iso: string;
+    openCount: number;
+    bookedCount: number;
+  } | null)[] {
+    const monthStart = this.calendarMonth();
+    const year = monthStart.getFullYear();
+    const month = monthStart.getMonth();
+    const firstWeekday = monthStart.getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const slots = this.tutor()?.tuitionSlots ?? [];
+    const pad = (n: number) => String(n).padStart(2, '0');
+
+    const cells: ({
+      day: number;
+      iso: string;
+      openCount: number;
+      bookedCount: number;
+    } | null)[] = [];
+    for (let i = 0; i < firstWeekday; i++) {
+      cells.push(null);
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${year}-${pad(month + 1)}-${pad(d)}`;
+      const daySlots = slots.filter((s) => s.date === iso);
+      cells.push({
+        day: d,
+        iso,
+        openCount: daySlots.filter((s) => !s.bookedByParentId).length,
+        bookedCount: daySlots.filter((s) => Boolean(s.bookedByParentId)).length,
+      });
+    }
+    return cells;
+  }
+
+  slotsForSelectedDate(): TuitionSlotView[] {
+    const date = this.selectedCalendarDate();
+    return (this.tutor()?.tuitionSlots ?? []).filter((s) => s.date === date);
+  }
+
+  addCalendarSlot(
+    date: string,
+    startTime: string,
+    endTime: string,
+    title: string,
+  ): void {
+    const t = this.tutor();
+    if (!t || this.savingSlot()) return;
+    this.savingSlot.set(true);
+    this.calendarStatus.set('');
+    this.api
+      .post<{ tuitionSlots: TuitionSlotView[] }>('/tutors/calendar-slots', {
+        date,
+        startTime,
+        endTime,
+        title: title.trim() || 'Tuition Session',
+      })
+      .subscribe({
+        next: (res) => {
+          this.savingSlot.set(false);
+          this.tutor.set({ ...t, tuitionSlots: res.tuitionSlots });
+          this.calendarStatus.set(`Slot added on ${date} (${startTime} – ${endTime}).`);
+        },
+        error: () => this.savingSlot.set(false),
+      });
+  }
+
+  deleteCalendarSlot(slotId: string): void {
+    const t = this.tutor();
+    if (!t) return;
+    this.api
+      .delete<{ tuitionSlots: TuitionSlotView[] }>(`/tutors/calendar-slots/${slotId}`)
+      .subscribe({
+        next: (res) => {
+          this.tutor.set({ ...t, tuitionSlots: res.tuitionSlots });
+        },
+      });
+  }
+
+  bookCalendarSlot(slotId: string): void {
+    const t = this.tutor();
+    if (!t || this.bookingSlotId()) return;
+    if (!this.auth.isAuthenticated()) {
+      this.calendarStatus.set('Please sign in as a Guardian to book a tuition time.');
+      return;
+    }
+    this.bookingSlotId.set(slotId);
+    this.calendarStatus.set('');
+    this.api
+      .post<{ tuitionSlots: TuitionSlotView[]; bookedSlot?: TuitionSlotView }>(
+        `/tutors/${t.id}/calendar-slots/${slotId}/book`,
+        {},
+      )
+      .subscribe({
+        next: (res) => {
+          this.bookingSlotId.set(null);
+          this.tutor.set({ ...t, tuitionSlots: res.tuitionSlots });
+          this.calendarStatus.set(
+            res.bookedSlot
+              ? `Booked ${res.bookedSlot.date} (${res.bookedSlot.startTime} – ${res.bookedSlot.endTime})!`
+              : 'Tuition time booked!',
+          );
+        },
+        error: () => {
+          this.bookingSlotId.set(null);
+          this.calendarStatus.set('Could not book this slot — it may already be taken.');
+        },
+      });
   }
 
   saveCarryoverSchedule(batchId: string, carryoverAskDate: string): void {
