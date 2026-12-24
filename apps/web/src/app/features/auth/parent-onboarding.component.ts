@@ -244,7 +244,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .small { font-size: 12px; margin: 0; }
     .full { width: 100%; }
     .muted { color: var(--muted); }
-    @media (max-width: 640px) { .two-col, .three-col { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .two-col, .three-col { grid-template-columns: minmax(0, 1fr); } }
   `,
 })
 export class ParentOnboardingComponent {

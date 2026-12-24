@@ -355,13 +355,13 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .page-head p { margin: 4px 0 0; }
     .head-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .suggest-banner { background: var(--purple-soft); border: 1px solid #d7d2ff; color: #362e94; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
-    .filters { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 12px; padding: 16px; }
+    .filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; padding: 16px; width: 100%; max-width: 100%; }
     .coed-bar { margin: 14px 0 20px; padding: 0 2px; }
     .coed-toggle { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.45; color: var(--ink); cursor: pointer; width: 100%; }
     .coed-toggle input { margin-top: 3px; flex-shrink: 0; }
-    .filters label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
-    .filters select { border: 1px solid var(--line); border-radius: 9px; padding: 8px; background: var(--white); color: var(--ink); }
-    .split-layout { display: grid; grid-template-columns: 1.02fr 0.98fr; gap: 18px; align-items: start; }
+    .filters label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: var(--muted); min-width: 0; max-width: 100%; }
+    .filters select { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; background: var(--white); color: var(--ink); }
+    .split-layout { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr); gap: 18px; align-items: start; }
     .list-col { display: grid; gap: 16px; }
     .result-card { cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; display: grid; gap: 2px; }
     .result-card.active { border-color: var(--purple); box-shadow: 0 8px 24px rgba(88, 72, 232, 0.12); }
@@ -406,7 +406,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .muted { color: var(--muted); }
     @media (max-width: 960px) {
       .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-      .split-layout { grid-template-columns: 1fr; gap: 20px; }
+      .split-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
       .mobile-toggle { display: flex; }
       .hidden-mobile { display: none; }
       .side-col { position: static; }
@@ -420,7 +420,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
       .page { padding-top: 18px; padding-bottom: 40px; }
       .page-head { gap: 12px; margin-bottom: 16px; }
       .page-head h1 { font-size: 24px; }
-      .filters { grid-template-columns: 1fr; gap: 12px; padding: 16px; }
+      .filters { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
       .list-col { gap: 18px; }
       .row-foot { padding-top: 14px; gap: 12px; }
     }

@@ -464,7 +464,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
     .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
     .small { font-size: 12px; }
     .muted { color: var(--muted); }
-    @media (max-width: 640px) { .two-col, .three-col { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .two-col, .three-col { grid-template-columns: minmax(0, 1fr); } }
   `,
 })
 export class TutorOnboardingComponent {
