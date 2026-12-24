@@ -162,7 +162,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
               message="Try selecting a wider distance band, batch size, or price range."
             />
           } @else {
-            @for (t of filteredTutors(); track t.id) {
+            @for (t of pagedTutors(); track t.id) {
               <article
                 class="card result-card"
                 [class.active]="selectedId() === t.id"
@@ -213,6 +213,39 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
                   </a>
                 </div>
               </article>
+            }
+
+            @if (totalPages() > 1) {
+              <nav class="pagination" aria-label="Tutor list pagination">
+                <button
+                  type="button"
+                  class="btn btn-outline page-btn"
+                  [disabled]="safePage() <= 1"
+                  (click)="goToPage(safePage() - 1)"
+                >
+                  ← Prev
+                </button>
+                <div class="page-nums">
+                  @for (p of pageNumbers(); track p) {
+                    <button
+                      type="button"
+                      class="page-num"
+                      [class.active]="p === safePage()"
+                      (click)="goToPage(p)"
+                    >
+                      {{ p }}
+                    </button>
+                  }
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-outline page-btn"
+                  [disabled]="safePage() >= totalPages()"
+                  (click)="goToPage(safePage() + 1)"
+                >
+                  Next →
+                </button>
+              </nav>
             }
           }
         </div>
@@ -276,6 +309,11 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .map-sub { margin: 2px 0 0; font-size: 12px; }
     .mobile-toggle { display: none; gap: 8px; }
     .filter-toggle-btn { display: none; }
+    .pagination { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; flex-wrap: wrap; }
+    .page-nums { display: flex; gap: 6px; flex-wrap: wrap; }
+    .page-num { min-width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--white); color: var(--ink); font-weight: 700; cursor: pointer; }
+    .page-num.active { background: var(--purple); border-color: var(--purple); color: #ffffff; }
+    .page-btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .muted { color: var(--muted); }
     @media (max-width: 960px) {
       .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -324,6 +362,29 @@ export class FindTutorsComponent implements OnInit {
   readonly selectedId = signal<string | null>(null);
   readonly mobileView = signal<'list' | 'map'>('list');
   readonly filtersOpen = signal(false);
+  readonly pageSize = 5;
+  readonly currentPage = signal(1);
+  readonly totalPages = computed(() =>
+    Math.max(1, Math.ceil(this.filteredTutors().length / this.pageSize)),
+  );
+  readonly safePage = computed(() =>
+    Math.min(this.currentPage(), this.totalPages()),
+  );
+  readonly pagedTutors = computed(() => {
+    const start = (this.safePage() - 1) * this.pageSize;
+    return this.filteredTutors().slice(start, start + this.pageSize);
+  });
+  readonly pageNumbers = computed(() =>
+    Array.from({ length: this.totalPages() }, (_, i) => i + 1),
+  );
+
+  goToPage(page: number): void {
+    const clamped = Math.min(Math.max(page, 1), this.totalPages());
+    this.currentPage.set(clamped);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
   readonly activeFilterCount = computed(() => {
     let n = 0;
     if (this.subject()) n++;
