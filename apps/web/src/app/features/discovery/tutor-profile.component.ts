@@ -187,185 +187,6 @@ interface PublicTutorApiResponse {
             </div>
 
             <article class="card section-card">
-              <div class="batch-head">
-                <div>
-                  <h2>Batch Seat Booking</h2>
-                  <p class="muted small">
-                    Join within <strong>3 months</strong> from the batch booking start date. Carryover seats are blocked; green seats are open.
-                  </p>
-                </div>
-                @if (isOwnProfile()) {
-                  <div class="batch-owner-btns">
-                    <button type="button" class="btn btn-outline" (click)="openAddBatch()">
-                      + Add Batch
-                    </button>
-                  </div>
-                }
-              </div>
-
-              @if (isOwnProfile() && showBatchEditor()) {
-                <form [formGroup]="batchForm" (ngSubmit)="saveBatch()" class="batch-editor">
-                  <div class="editor-title-row">
-                    <strong>{{ editingBatchId() ? 'Edit Batch & Seats' : 'Add New Batch' }}</strong>
-                    <button type="button" class="see-more-btn" (click)="showBatchEditor.set(false)">
-                      Cancel
-                    </button>
-                  </div>
-                  <div class="two-col">
-                    <label>
-                      <span>Batch name</span>
-                      <input formControlName="batchName" class="field" placeholder="e.g. Mon & Thu Class 10" />
-                    </label>
-                    <label>
-                      <span>Days per week</span>
-                      <select formControlName="daysPerWeek" class="field">
-                        <option [value]="1">1 day / week</option>
-                        <option [value]="2">2 days / week</option>
-                        <option [value]="3">3 days / week</option>
-                        <option [value]="4">4 days / week</option>
-                        <option [value]="5">5 days / week</option>
-                        <option [value]="6">6 days / week</option>
-                      </select>
-                    </label>
-                  </div>
-                  <div class="two-col">
-                    <label>
-                      <span>Schedule days &amp; time</span>
-                      <input formControlName="scheduleDays" class="field" placeholder="e.g. Mon, Thu · 6:00 PM" />
-                    </label>
-                    <label>
-                      <span>Booking start date (3-month window)</span>
-                      <input type="date" formControlName="bookingStartDate" class="field" />
-                    </label>
-                  </div>
-                  <div class="two-col">
-                    <label>
-                      <span>Carryover students (blocked seats)</span>
-                      <input type="number" formControlName="carryoverCount" min="0" max="200" class="field" />
-                    </label>
-                    <label>
-                      <span>New seats to add (open for booking)</span>
-                      <input type="number" formControlName="newSeatsToAdd" min="0" max="200" class="field" />
-                    </label>
-                  </div>
-                  <button type="submit" class="btn btn-primary" [disabled]="batchForm.invalid || savingBatch()">
-                    {{ savingBatch() ? 'Saving batch...' : 'Save Batch & Update Seat Map' }}
-                  </button>
-                </form>
-              }
-
-              @if (!t.batches || t.batches.length === 0) {
-                <p class="muted small">
-                  {{ isOwnProfile() ? 'No batches configured yet. Click "+ Add / Edit Batch Seats" above to open seats.' : 'This tutor has not opened batch seat booking yet — use Send Enquiry on the right to connect.' }}
-                </p>
-              } @else {
-                <div class="batch-tabs">
-                  @for (b of t.batches; track b.batchId) {
-                    <button
-                      type="button"
-                      class="batch-tab"
-                      [class.active]="activeBatch()?.batchId === b.batchId"
-                      (click)="selectBatch(b.batchId)"
-                    >
-                      <strong>{{ b.batchName }}</strong>
-                      <span>{{ b.daysPerWeek }} days/wk · {{ b.scheduleDays }}</span>
-                    </button>
-                  }
-                </div>
-
-                @if (activeBatch(); as b) {
-                  <div class="window-bar">
-                    <span>
-                      Joining window:
-                      <strong>{{ b.bookingStartDate | date: 'mediumDate' }}</strong> →
-                      <strong>{{ b.bookingEndDate | date: 'mediumDate' }}</strong>
-                      (3 months)
-                    </span>
-                    <div class="window-actions">
-                      <span class="window-pill" [class.closed]="!isBatchWindowOpen(b)">
-                        {{ isBatchWindowOpen(b) ? 'Booking Open' : 'Window Closed' }}
-                      </span>
-                      @if (isOwnProfile()) {
-                        <button type="button" class="edit-batch-btn" (click)="openEditBatch(b)">
-                          Edit Batch
-                        </button>
-                      }
-                    </div>
-                  </div>
-
-                  <div class="bms-stage">
-                    <div class="whiteboard">TEACHER'S WHITEBOARD / DESK · {{ b.daysPerWeek }} DAYS/WEEK</div>
-
-                    <div class="seat-legend">
-                      <span><i class="leg avail"></i> Available ({{ availableSeatCount(b) }})</span>
-                      <span><i class="leg sel"></i> Selected</span>
-                      <span><i class="leg block"></i> Carryover Blocked ({{ b.carryoverCount }})</span>
-                      <span><i class="leg booked"></i> Booked ({{ b.bookedSeatNumbers.length }})</span>
-                    </div>
-
-                    <div class="seat-grid">
-                      @for (seat of buildSeats(b); track seat.num) {
-                        <button
-                          type="button"
-                          class="seat"
-                          [class.blocked]="seat.state === 'blocked'"
-                          [class.booked]="seat.state === 'booked'"
-                          [class.selected]="selectedSeat() === seat.num"
-                          [class.available]="seat.state === 'available'"
-                          [disabled]="seat.state !== 'available' || isOwnProfile() || !isBatchWindowOpen(b)"
-                          [title]="
-                            seat.state === 'blocked'
-                              ? 'Carryover student (blocked)'
-                              : seat.state === 'booked'
-                                ? 'Already booked'
-                                : 'Seat S' + seat.num + ' — Available'
-                          "
-                          (click)="selectedSeat.set(seat.num)"
-                        >
-                          <span class="seat-num">S{{ seat.num }}</span>
-                          <span class="seat-sub">
-                            {{ seat.state === 'blocked' ? 'Locked' : seat.state === 'booked' ? 'Booked' : 'Open' }}
-                          </span>
-                        </button>
-                      }
-                    </div>
-                  </div>
-
-                  @if (bookingMessage()) {
-                    <div class="booking-ok">{{ bookingMessage() }}</div>
-                  }
-                  @if (bookingError()) {
-                    <div class="booking-err">{{ bookingError() }}</div>
-                  }
-
-                  @if (!isOwnProfile() && selectedSeat(); as sNum) {
-                    <div class="confirm-seat-bar">
-                      <div>
-                        <strong>Selected: Seat S{{ sNum }}</strong>
-                        <span class="muted small">in {{ b.batchName }}</span>
-                      </div>
-                      <input
-                        type="text"
-                        class="field seat-student-input"
-                        [value]="studentName()"
-                        (input)="studentName.set($any($event.target).value)"
-                        placeholder="Student name (optional)"
-                      />
-                      <button
-                        type="button"
-                        class="btn btn-primary"
-                        [disabled]="bookingSeat()"
-                        (click)="confirmSeatBooking(b.batchId, sNum)"
-                      >
-                        {{ bookingSeat() ? 'Booking...' : 'Book Seat S' + sNum }}
-                      </button>
-                    </div>
-                  }
-                }
-              }
-            </article>
-
-            <article class="card section-card">
               <h2>Subjects, Classes &amp; Boards</h2>
               <div class="taxonomy-group">
                 <div>
@@ -397,22 +218,6 @@ interface PublicTutorApiResponse {
                   <p class="muted small">Billed {{ formatUnit(t.billingUnit) }} · Agreed fees are locked per arrangement</p>
                 </div>
                 <strong class="fee-amt">₹{{ t.startingFee }}</strong>
-              </div>
-            </article>
-
-            <article class="card section-card">
-              <h2>Approximate Service Area</h2>
-              <p class="muted small">
-                Public pin is privacy-fuzzed (~300 m) — exact residential address is never shown.
-              </p>
-              <div class="map-box">
-                <tf-nearby-tutors-map
-                  [tutors]="[t]"
-                  [centerLat]="t.lat"
-                  [centerLng]="t.lng"
-                  [selectedId]="t.id"
-                  [height]="260"
-                />
               </div>
             </article>
           </div>
@@ -506,6 +311,198 @@ interface PublicTutorApiResponse {
                 }
               </div>
             }
+
+            <article class="card section-card">
+              <div class="batch-head">
+                <div>
+                  <h2>Batch Seat Booking</h2>
+                  <p class="muted small">
+                    Join within <strong>3 months</strong> from start date. Carryover seats are locked; green seats are open.
+                  </p>
+                </div>
+                @if (isOwnProfile()) {
+                  <button type="button" class="btn btn-outline" (click)="openAddBatch()">
+                    + Add Batch
+                  </button>
+                }
+              </div>
+
+              @if (isOwnProfile() && showBatchEditor()) {
+                <form [formGroup]="batchForm" (ngSubmit)="saveBatch()" class="batch-editor">
+                  <div class="editor-title-row">
+                    <strong>{{ editingBatchId() ? 'Edit Batch & Seats' : 'Add New Batch' }}</strong>
+                    <button type="button" class="see-more-btn" (click)="showBatchEditor.set(false)">
+                      Cancel
+                    </button>
+                  </div>
+                  <div class="two-col">
+                    <label>
+                      <span>Batch name</span>
+                      <input formControlName="batchName" class="field" placeholder="e.g. Mon & Thu Class 10" />
+                    </label>
+                    <label>
+                      <span>Days per week</span>
+                      <select formControlName="daysPerWeek" class="field">
+                        <option [value]="1">1 day / week</option>
+                        <option [value]="2">2 days / week</option>
+                        <option [value]="3">3 days / week</option>
+                        <option [value]="4">4 days / week</option>
+                        <option [value]="5">5 days / week</option>
+                        <option [value]="6">6 days / week</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="two-col">
+                    <label>
+                      <span>Schedule days &amp; time</span>
+                      <input formControlName="scheduleDays" class="field" placeholder="e.g. Mon, Thu · 6:00 PM" />
+                    </label>
+                    <label>
+                      <span>Booking start date</span>
+                      <input type="date" formControlName="bookingStartDate" class="field" />
+                    </label>
+                  </div>
+                  <div class="two-col">
+                    <label>
+                      <span>Carryover (blocked)</span>
+                      <input type="number" formControlName="carryoverCount" min="0" max="200" class="field" />
+                    </label>
+                    <label>
+                      <span>New seats to open</span>
+                      <input type="number" formControlName="newSeatsToAdd" min="0" max="200" class="field" />
+                    </label>
+                  </div>
+                  <button type="submit" class="btn btn-primary" [disabled]="batchForm.invalid || savingBatch()">
+                    {{ savingBatch() ? 'Saving batch...' : 'Save Batch & Update Seat Map' }}
+                  </button>
+                </form>
+              }
+
+              @if (!t.batches || t.batches.length === 0) {
+                <p class="muted small">
+                  {{ isOwnProfile() ? 'No batches configured yet. Click "+ Add Batch" above to open seats.' : 'This tutor has not opened batch seat booking yet — use Send Enquiry above to connect.' }}
+                </p>
+              } @else {
+                <div class="batch-tabs">
+                  @for (b of t.batches; track b.batchId) {
+                    <button
+                      type="button"
+                      class="batch-tab"
+                      [class.active]="activeBatch()?.batchId === b.batchId"
+                      (click)="selectBatch(b.batchId)"
+                    >
+                      <strong>{{ b.batchName }}</strong>
+                      <span>{{ b.daysPerWeek }} days/wk · {{ b.scheduleDays }}</span>
+                    </button>
+                  }
+                </div>
+
+                @if (activeBatch(); as b) {
+                  <div class="window-bar">
+                    <span>
+                      <strong>{{ b.bookingStartDate | date: 'mediumDate' }}</strong> →
+                      <strong>{{ b.bookingEndDate | date: 'mediumDate' }}</strong>
+                      (3 mo)
+                    </span>
+                    <div class="window-actions">
+                      <span class="window-pill" [class.closed]="!isBatchWindowOpen(b)">
+                        {{ isBatchWindowOpen(b) ? 'Open' : 'Closed' }}
+                      </span>
+                      @if (isOwnProfile()) {
+                        <button type="button" class="edit-batch-btn" (click)="openEditBatch(b)">
+                          Edit
+                        </button>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="bms-stage">
+                    <div class="whiteboard">WHITEBOARD · {{ b.daysPerWeek }} DAYS/WEEK</div>
+
+                    <div class="seat-legend">
+                      <span><i class="leg avail"></i> Open ({{ availableSeatCount(b) }})</span>
+                      <span><i class="leg sel"></i> Selected</span>
+                      <span><i class="leg block"></i> Carryover ({{ b.carryoverCount }})</span>
+                      <span><i class="leg booked"></i> Booked ({{ b.bookedSeatNumbers.length }})</span>
+                    </div>
+
+                    <div class="seat-grid">
+                      @for (seat of buildSeats(b); track seat.num) {
+                        <button
+                          type="button"
+                          class="seat"
+                          [class.blocked]="seat.state === 'blocked'"
+                          [class.booked]="seat.state === 'booked'"
+                          [class.selected]="selectedSeat() === seat.num"
+                          [class.available]="seat.state === 'available'"
+                          [disabled]="seat.state !== 'available' || isOwnProfile() || !isBatchWindowOpen(b)"
+                          [title]="
+                            seat.state === 'blocked'
+                              ? 'Carryover student (blocked)'
+                              : seat.state === 'booked'
+                                ? 'Already booked'
+                                : 'Seat S' + seat.num + ' — Available'
+                          "
+                          (click)="selectedSeat.set(seat.num)"
+                        >
+                          <span class="seat-num">S{{ seat.num }}</span>
+                          <span class="seat-sub">
+                            {{ seat.state === 'blocked' ? 'Locked' : seat.state === 'booked' ? 'Booked' : 'Open' }}
+                          </span>
+                        </button>
+                      }
+                    </div>
+                  </div>
+
+                  @if (bookingMessage()) {
+                    <div class="booking-ok">{{ bookingMessage() }}</div>
+                  }
+                  @if (bookingError()) {
+                    <div class="booking-err">{{ bookingError() }}</div>
+                  }
+
+                  @if (!isOwnProfile() && selectedSeat(); as sNum) {
+                    <div class="confirm-seat-bar">
+                      <div>
+                        <strong>Seat S{{ sNum }}</strong>
+                        <span class="muted small"> · {{ b.batchName }}</span>
+                      </div>
+                      <input
+                        type="text"
+                        class="field seat-student-input"
+                        [value]="studentName()"
+                        (input)="studentName.set($any($event.target).value)"
+                        placeholder="Student name (optional)"
+                      />
+                      <button
+                        type="button"
+                        class="btn btn-primary full"
+                        [disabled]="bookingSeat()"
+                        (click)="confirmSeatBooking(b.batchId, sNum)"
+                      >
+                        {{ bookingSeat() ? 'Booking...' : 'Book Seat S' + sNum }}
+                      </button>
+                    </div>
+                  }
+                }
+              }
+            </article>
+
+            <article class="card section-card">
+              <h2>Approximate Service Area</h2>
+              <p class="muted small">
+                Public pin is privacy-fuzzed (~300 m) — exact address is never shown.
+              </p>
+              <div class="map-box">
+                <tf-nearby-tutors-map
+                  [tutors]="[t]"
+                  [centerLat]="t.lat"
+                  [centerLng]="t.lng"
+                  [selectedId]="t.id"
+                  [height]="240"
+                />
+              </div>
+            </article>
           </aside>
         </div>
       }
@@ -513,8 +510,8 @@ interface PublicTutorApiResponse {
   `,
   styles: `
     .page { padding: 28px 0 48px; }
-    .profile-grid { display: grid; grid-template-columns: 1fr 340px; gap: 22px; align-items: start; }
-    .main-col { display: grid; gap: 16px; }
+    .profile-grid { display: grid; grid-template-columns: 1fr 390px; gap: 22px; align-items: start; }
+    .main-col, .side-col { display: grid; gap: 16px; }
     .hero-card, .section-card { padding: 24px; }
     .hero-row { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
     .hero-meta { flex: 1; min-width: 220px; }
@@ -583,7 +580,7 @@ interface PublicTutorApiResponse {
     .seat-student-input { flex: 1; min-width: 170px; }
     .booking-ok { margin-top: 10px; background: var(--green-soft); color: var(--green); padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 700; }
     .booking-err { margin-top: 10px; background: #fee2e2; color: #b91c1c; padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 700; }
-    .sticky { position: sticky; top: 88px; display: grid; gap: 10px; }
+    .sticky { display: grid; gap: 10px; }
     .owner-badge { display: inline-block; width: fit-content; background: var(--purple-soft); color: var(--purple); font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 20px; }
     .owner-actions { display: grid; gap: 8px; margin-top: 4px; }
     .enquiry-form { display: grid; gap: 12px; margin-top: 4px; }
