@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -15,7 +16,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
 @Component({
   selector: 'tf-find-tutors',
   standalone: true,
-  imports: [FormsModule, RouterLink, StateBannerComponent, NearbyTutorsMapComponent],
+  imports: [FormsModule, RouterLink, StateBannerComponent, NearbyTutorsMapComponent, DatePipe],
   template: `
     <section class="wrap page">
       @if (auth.user()?.role === TUTOR_ROLE) {
@@ -250,27 +251,96 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
           }
         </div>
 
-        <aside class="map-col card" [class.hidden-mobile]="mobileView() === 'list'">
-          <div class="map-toolbar">
-            <div>
-              <strong>Nearby Tutors Around You</strong>
-              <p class="map-sub muted">
-                Blue dot = your location · Tap anywhere on the map to move pin
-              </p>
+        <aside class="side-col" [class.hidden-mobile]="mobileView() === 'list'">
+          <div class="map-col card">
+            <div class="map-toolbar">
+              <div>
+                <strong>Nearby Tutors Around You</strong>
+                <p class="map-sub muted">
+                  Blue dot = your location · Tap anywhere on the map to move pin
+                </p>
+              </div>
+              <span class="pill">{{ filteredTutors().length }} pins</span>
             </div>
-            <span class="pill">{{ filteredTutors().length }} pins</span>
+
+            <tf-nearby-tutors-map
+              [centerLat]="catalog.centerCoords().lat"
+              [centerLng]="catalog.centerCoords().lng"
+              [radiusKm]="activeRadiusKm()"
+              [height]="360"
+              [tutors]="filteredTutors()"
+              [selectedId]="selectedId()"
+              (tutorSelected)="selectedId.set($event)"
+              (centerChanged)="onMapCenterChanged($event)"
+            />
           </div>
 
-          <tf-nearby-tutors-map
-            [centerLat]="catalog.centerCoords().lat"
-            [centerLng]="catalog.centerCoords().lng"
-            [radiusKm]="activeRadiusKm()"
-            [height]="500"
-            [tutors]="filteredTutors()"
-            [selectedId]="selectedId()"
-            (tutorSelected)="selectedId.set($event)"
-            (centerChanged)="onMapCenterChanged($event)"
-          />
+          <section class="card side-panel" aria-label="Announcements and recently viewed tutors">
+            <div class="side-panel-tabs" role="tablist">
+              <button
+                type="button"
+                class="side-tab"
+                [class.active]="sideTab() === 'announcements'"
+                (click)="sideTab.set('announcements')"
+              >
+                📢 Start Dates ({{ batchAnnouncements().length }})
+              </button>
+              <button
+                type="button"
+                class="side-tab"
+                [class.active]="sideTab() === 'recent'"
+                (click)="sideTab.set('recent')"
+              >
+                🕒 Recently Viewed ({{ catalog.recentlyViewed().length }})
+              </button>
+            </div>
+
+            <div class="side-scroll">
+              @if (sideTab() === 'announcements') {
+                @if (batchAnnouncements().length === 0) {
+                  <p class="side-empty">No upcoming batch or tuition start-date announcements nearby yet.</p>
+                } @else {
+                  @for (a of batchAnnouncements(); track a.key) {
+                    <a
+                      [routerLink]="auth.isAuthenticated() ? ['/tutor', a.tutorId] : ['/login']"
+                      class="announce-card"
+                    >
+                      <div class="announce-top">
+                        <strong>{{ a.tutorName }} · {{ a.batchName }}</strong>
+                        <span class="announce-badge" [class.tuition]="a.kind === 'TUITION'">
+                          {{ a.kind === 'TUITION' ? 'Tuition Start' : 'Seat Booking' }}
+                        </span>
+                      </div>
+                      <p class="announce-date">
+                        {{ a.kind === 'TUITION' ? 'Tuition starts:' : 'Booking opens:' }}
+                        <strong>{{ a.date | date: 'mediumDate' }}</strong>
+                        · {{ a.scheduleDays }}
+                      </p>
+                    </a>
+                  }
+                }
+              } @else {
+                @if (catalog.recentlyViewed().length === 0) {
+                  <p class="side-empty">Open any tutor profile to see your recently viewed tutors here.</p>
+                } @else {
+                  @for (r of catalog.recentlyViewed(); track r.id) {
+                    <a
+                      [routerLink]="auth.isAuthenticated() ? ['/tutor', r.id] : ['/login']"
+                      class="announce-card"
+                    >
+                      <div class="announce-top">
+                        <strong>{{ r.displayName }}</strong>
+                        <span class="announce-badge">₹{{ r.startingFee }}/mo</span>
+                      </div>
+                      <p class="announce-date">
+                        {{ r.subjects.slice(0, 2).join(', ') }} · {{ r.yearsExperience }} yrs exp
+                      </p>
+                    </a>
+                  }
+                }
+              }
+            </div>
+          </section>
         </aside>
       </div>
     </section>
@@ -304,7 +374,20 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .row-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 12px; gap: 8px; flex-wrap: wrap; }
     .price { font: 800 18px 'Plus Jakarta Sans', sans-serif; }
     .score { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; color: var(--purple); background: var(--purple-soft); padding: 3px 7px; border-radius: 20px; }
-    .map-col { position: sticky; top: 88px; padding: 14px; display: grid; gap: 10px; }
+    .side-col { position: sticky; top: 88px; display: grid; gap: 16px; }
+    .map-col { padding: 14px; display: grid; gap: 10px; }
+    .side-panel { padding: 14px; display: grid; gap: 12px; }
+    .side-panel-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .side-tab { border: 1px solid var(--line); background: var(--bg); color: var(--muted); border-radius: 10px; padding: 8px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .side-tab.active { background: var(--purple-soft); border-color: #c7d2fe; color: var(--purple); }
+    .side-scroll { max-height: 290px; overflow-y: auto; display: grid; gap: 8px; padding-right: 4px; }
+    .side-empty { margin: 8px 0; font-size: 12px; color: var(--muted); text-align: center; }
+    .announce-card { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); transition: border-color 0.12s ease; }
+    .announce-card:hover { border-color: var(--purple); background: var(--white); }
+    .announce-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+    .announce-badge { font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--purple-soft); color: var(--purple); white-space: nowrap; }
+    .announce-badge.tuition { background: var(--green-soft); color: var(--green); }
+    .announce-date { margin: 0; font-size: 12px; color: var(--muted); }
     .map-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .map-sub { margin: 2px 0 0; font-size: 12px; }
     .mobile-toggle { display: none; gap: 8px; }
@@ -320,7 +403,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
       .split-layout { grid-template-columns: 1fr; gap: 20px; }
       .mobile-toggle { display: flex; }
       .hidden-mobile { display: none; }
-      .map-col { position: static; }
+      .side-col { position: static; }
     }
     @media (max-width: 768px) {
       .filter-toggle-btn { display: inline-flex; }
@@ -361,6 +444,45 @@ export class FindTutorsComponent implements OnInit {
   );
   readonly selectedId = signal<string | null>(null);
   readonly mobileView = signal<'list' | 'map'>('list');
+  readonly sideTab = signal<'announcements' | 'recent'>('announcements');
+  readonly batchAnnouncements = computed(() => {
+    const items: {
+      key: string;
+      tutorId: string;
+      tutorName: string;
+      batchName: string;
+      kind: 'TUITION' | 'BOOKING';
+      date: string;
+      scheduleDays: string;
+    }[] = [];
+    for (const t of this.filteredTutors()) {
+      for (const b of t.batches ?? []) {
+        if (b.tuitionStartDate) {
+          items.push({
+            key: `${t.id}-${b.batchId}-tuition`,
+            tutorId: t.id,
+            tutorName: t.displayName,
+            batchName: b.batchName,
+            kind: 'TUITION',
+            date: b.tuitionStartDate,
+            scheduleDays: b.scheduleDays,
+          });
+        }
+        if (b.bookingStartDate) {
+          items.push({
+            key: `${t.id}-${b.batchId}-booking`,
+            tutorId: t.id,
+            tutorName: t.displayName,
+            batchName: b.batchName,
+            kind: 'BOOKING',
+            date: b.bookingStartDate,
+            scheduleDays: b.scheduleDays,
+          });
+        }
+      }
+    }
+    return items.sort((a, b) => b.date.localeCompare(a.date));
+  });
   readonly filtersOpen = signal(false);
   readonly pageSize = 5;
   readonly currentPage = signal(1);

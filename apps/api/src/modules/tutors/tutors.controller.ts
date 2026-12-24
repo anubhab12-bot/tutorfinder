@@ -494,6 +494,7 @@ export class TutorsController {
           batchGenderMode: doc.batchGenderMode,
           availableTimeSlots: hidePersonal ? [] : (doc.availableTimeSlots ?? []),
           availableDays: hidePersonal ? [] : (doc.availableDays ?? []),
+          batches: hidePersonal ? [] : this.mapPublicBatches(doc.batches),
           areaLabel: hidePersonal ? 'Nearby area' : doc.areaLabel,
           approxCoordinates: { lat: tLat, lng: tLng },
           distanceKm,
