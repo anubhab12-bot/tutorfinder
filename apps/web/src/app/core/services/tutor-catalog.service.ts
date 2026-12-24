@@ -66,6 +66,26 @@ export interface TutorBatchView {
   waitlistCount?: number;
 }
 
+export interface TutorReviewView {
+  id: string;
+  parentUserId: string;
+  parentName: string;
+  rating: number;
+  comment?: string;
+  createdAt: string;
+}
+
+export interface TuitionSlotView {
+  slotId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  title: string;
+  bookedByParentId?: string | null;
+  bookedByName?: string | null;
+  bookedAt?: string | null;
+}
+
 export interface TutorCard {
   id: string;
   initials: string;
@@ -102,6 +122,8 @@ export interface TutorCard {
   rankingScore: number;
   availableDays: string[];
   batches?: TutorBatchView[];
+  reviews?: TutorReviewView[];
+  tuitionSlots?: TuitionSlotView[];
 }
 
 export interface EnquiryRecord {

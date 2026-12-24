@@ -138,8 +138,21 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
           </div>
         </div>
 
-        <div class="directory-grid">
-          @for (g of filteredCommunities(); track g.id) {
+        @if (filteredCommunities().length === 0) {
+          <div class="card empty-comm-card">
+            <h3>No community group yet</h3>
+            <p class="muted">
+              No community group yet — create your first one!
+            </p>
+            @if (auth.isAuthenticated()) {
+              <button type="button" class="btn btn-primary" (click)="showCreate.set(true)">
+                Create Your First Community
+              </button>
+            }
+          </div>
+        } @else {
+          <div class="directory-grid">
+            @for (g of filteredCommunities(); track g.id) {
             <article class="card group-card">
               <div class="group-top">
                 <span class="pill">{{ categoryLabel(g.category) }}</span>
@@ -160,7 +173,8 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
               </div>
             </article>
           }
-        </div>
+          </div>
+        }
       } @else if (activeCommunity() && !canAccessCommunity(activeCommunity()!)) {
         <a routerLink="/community" class="back-link">← Back to My Community</a>
         <div class="privacy-note">
@@ -470,6 +484,8 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
     .chip { border: 1px solid var(--line); background: var(--white); padding: 7px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .chip.active { background: var(--purple); color: var(--white); border-color: var(--purple); }
     .directory-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+    .empty-comm-card { text-align: center; padding: 36px 20px; display: grid; justify-items: center; gap: 10px; }
+    .empty-comm-card h3 { margin: 0; font-size: 18px; }
     .group-card { display: grid; gap: 10px; }
     .group-top { display: flex; justify-content: space-between; align-items: center; }
     .group-link { color: var(--ink); }
