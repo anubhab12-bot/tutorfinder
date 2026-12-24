@@ -1270,23 +1270,29 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.TUTOR)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Schedule the annual carryover Yes/No poll date for a batch' })
+  @ApiOperation({ summary: 'Schedule the annual carryover Yes/No poll date & time for a batch' })
   async scheduleCarryoverPoll(
     @Req() req: AuthenticatedRequest,
     @Param('batchId') batchId: string,
-    @Body() body: { carryoverAskDate?: string },
+    @Body() body: { carryoverAskDate?: string; carryoverAskIso?: string },
   ) {
     const profile = await this.tutorModel.findOne({ userId: req.user!.sub });
     if (!profile) throw new NotFoundException('Tutor profile not found.');
     const batch = profile.batches.find((b) => b.batchId === batchId);
     if (!batch) throw new NotFoundException('Batch not found.');
 
-    const nextDate = (body?.carryoverAskDate ?? '').trim();
-    if (nextDate && !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
-      throw new BadRequestException('Invalid date format. Use YYYY-MM-DD.');
+    const rawDate = (body?.carryoverAskDate ?? '').trim();
+    if (
+      rawDate &&
+      !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/.test(rawDate)
+    ) {
+      throw new BadRequestException(
+        'Invalid date/time format. Use YYYY-MM-DD or YYYY-MM-DDTHH:mm.',
+      );
     }
 
-    batch.carryoverAskDate = nextDate;
+    const storedValue = body?.carryoverAskIso?.trim() || rawDate;
+    batch.carryoverAskDate = storedValue;
     batch.carryoverPromptSent = false;
     profile.markModified('batches');
     await profile.save();
@@ -1294,7 +1300,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
 
     return {
       batches: this.mapPublicBatches(profile.batches, req.user!.sub),
-      carryoverAskDate: nextDate,
+      carryoverAskDate: storedValue,
     };
   }
 
@@ -1466,8 +1472,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
         );
         if (!mySeat) continue;
         const isDue =
-          Boolean(b.carryoverPromptSent) ||
-          Boolean(b.carryoverAskDate && today >= b.carryoverAskDate);
+          Boolean(b.carryoverPromptSent) || this.isCarryoverDue(b.carryoverAskDate);
         if (!isDue) continue;
         const resp = (b.carryoverResponses ?? []).find(
           (r) => r.parentUserId === userId,
@@ -1491,10 +1496,18 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     return { items };
   }
 
+  private isCarryoverDue(askDate?: string): boolean {
+    if (!askDate) return false;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(askDate)) {
+      return new Date().toISOString().slice(0, 10) >= askDate;
+    }
+    const ts = new Date(askDate).getTime();
+    return !Number.isNaN(ts) && Date.now() >= ts;
+  }
+
   private async syncScheduledCarryoverPrompts(
     profile: TutorProfileDocument,
   ): Promise<void> {
-    const today = new Date().toISOString().slice(0, 10);
     let changed = false;
     const toNotify: {
       parentUserId: string;
@@ -1505,8 +1518,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
 
     for (const b of profile.batches ?? []) {
       if (
-        b.carryoverAskDate &&
-        today >= b.carryoverAskDate &&
+        this.isCarryoverDue(b.carryoverAskDate) &&
         !b.carryoverPromptSent &&
         (b.bookedSeats?.length ?? 0) > 0
       ) {
@@ -1566,8 +1578,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
         ? responses.find((r) => r.parentUserId === callerUserId)
         : undefined;
       const isCarryoverDue =
-        Boolean(b.carryoverPromptSent) ||
-        Boolean(b.carryoverAskDate && today >= b.carryoverAskDate);
+        Boolean(b.carryoverPromptSent) || this.isCarryoverDue(b.carryoverAskDate);
       return {
         batchId: b.batchId,
         batchName: b.batchName,

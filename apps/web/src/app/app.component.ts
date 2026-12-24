@@ -1,9 +1,20 @@
 import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { UserRole } from '@tutorfinder/contracts';
+import { ApiService } from './core/services/api.service';
 import { AuthStore } from './core/services/auth.store';
 import { NotificationItem, NotificationsStore } from './core/services/notifications.store';
+
+interface RootCarryoverItem {
+  tutorId: string;
+  tutorName: string;
+  batchId: string;
+  batchName: string;
+  nextClassLevel: string;
+  studentName: string;
+  myDecision: 'YES' | 'NO' | null;
+}
 
 @Component({
   selector: 'tf-root',
@@ -199,6 +210,58 @@ import { NotificationItem, NotificationsStore } from './core/services/notificati
       <router-outlet />
     </main>
 
+    @if (activeCarryoverPopup(); as cp) {
+      <div
+        class="carry-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="carry-popup-title"
+        (click)="dismissCarryoverPopup()"
+      >
+        <div class="carry-modal" (click)="$event.stopPropagation()">
+          <span class="carry-badge">Class Promotion Carryover</span>
+          <h3 id="carry-popup-title">
+            Carry over {{ cp.studentName }} to {{ cp.nextClassLevel }}?
+          </h3>
+          <p class="carry-body">
+            <strong>{{ cp.tutorName }}</strong> is asking if you want to carry over
+            <strong>{{ cp.studentName }}</strong> from <strong>{{ cp.batchName }}</strong>
+            to <strong>{{ cp.nextClassLevel }}</strong>. If you choose <strong>Yes</strong>,
+            your next-class seat will be booked automatically.
+          </p>
+          @if (carryoverStatus()) {
+            <p class="carry-status">{{ carryoverStatus() }}</p>
+          }
+          <div class="carry-actions">
+            <button
+              type="button"
+              class="btn btn-outline"
+              [disabled]="respondingCarryover()"
+              (click)="dismissCarryoverPopup()"
+            >
+              Later
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline"
+              [disabled]="respondingCarryover()"
+              (click)="answerCarryoverPopup(cp, 'NO')"
+            >
+              No
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              [disabled]="respondingCarryover()"
+              (click)="answerCarryoverPopup(cp, 'YES')"
+            >
+              {{ respondingCarryover() ? 'Booking...' : 'Yes, Carry Over' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
     <footer class="footer">
       <div class="wrap footer-inner">
         <strong>TutorFinder</strong>
@@ -256,14 +319,99 @@ import { NotificationItem, NotificationsStore } from './core/services/notificati
       .mobile-right-actions, .mobile-menu-btn { display: inline-flex; }
       .mobile-drawer { display: block; }
     }
+    .carry-backdrop { position: fixed; inset: 0; z-index: 1400; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); display: grid; place-items: center; padding: 16px; }
+    .carry-modal { width: 100%; max-width: 440px; background: var(--white); border-radius: 16px; padding: 22px; border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(15, 23, 42, 0.24); display: grid; gap: 12px; justify-items: start; }
+    .carry-badge { font-size: 11px; font-weight: 800; color: var(--purple); background: var(--purple-soft); padding: 4px 10px; border-radius: 999px; }
+    .carry-modal h3 { margin: 0; font-size: 18px; }
+    .carry-body { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+    .carry-status { margin: 0; font-size: 12px; font-weight: 700; color: var(--green); }
+    .carry-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; width: 100%; margin-top: 4px; }
   `,
 })
 export class AppComponent {
   readonly auth = inject(AuthStore);
   readonly notifications = inject(NotificationsStore);
+  private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   readonly mobileMenuOpen = signal(false);
   readonly notifOpen = signal(false);
+  readonly carryoverQueue = signal<RootCarryoverItem[]>([]);
+  readonly activeCarryoverPopup = signal<RootCarryoverItem | null>(null);
+  readonly respondingCarryover = signal(false);
+  readonly carryoverStatus = signal('');
+  private lastCheckedUserId = '';
+
+  constructor() {
+    effect(() => {
+      const user = this.auth.user();
+      const token = this.auth.accessToken();
+      if (
+        !user ||
+        !token ||
+        token.startsWith('preview-') ||
+        user.role === UserRole.TUTOR
+      ) {
+        this.lastCheckedUserId = '';
+        this.activeCarryoverPopup.set(null);
+        return;
+      }
+      if (user.id !== this.lastCheckedUserId) {
+        this.lastCheckedUserId = user.id;
+        this.checkCarryoverPrompts();
+      }
+    });
+  }
+
+  private checkCarryoverPrompts(): void {
+    this.api
+      .get<{ items: RootCarryoverItem[] }>('/tutors/my-carryover-requests')
+      .subscribe({
+        next: (res) => {
+          const pending = (res.items ?? []).filter((i) => i.myDecision === null);
+          this.carryoverQueue.set(pending);
+          this.activeCarryoverPopup.set(pending[0] ?? null);
+        },
+      });
+  }
+
+  dismissCarryoverPopup(): void {
+    this.activeCarryoverPopup.set(null);
+  }
+
+  answerCarryoverPopup(item: RootCarryoverItem, decision: 'YES' | 'NO'): void {
+    if (this.respondingCarryover()) return;
+    this.respondingCarryover.set(true);
+    this.carryoverStatus.set('');
+    this.api
+      .post<{
+        decision: 'YES' | 'NO';
+        targetBatchName?: string;
+        assignedSeatNumber?: number | null;
+      }>(`/tutors/${item.tutorId}/batches/${item.batchId}/carryover-response`, {
+        decision,
+      })
+      .subscribe({
+        next: (res) => {
+          this.respondingCarryover.set(false);
+          const remaining = this.carryoverQueue().filter(
+            (q) => q.batchId !== item.batchId,
+          );
+          this.carryoverQueue.set(remaining);
+          if (res.decision === 'YES' && remaining.length === 0) {
+            this.carryoverStatus.set(
+              `Seat S${res.assignedSeatNumber} booked in ${res.targetBatchName}!`,
+            );
+            setTimeout(() => {
+              this.carryoverStatus.set('');
+              this.activeCarryoverPopup.set(null);
+            }, 1400);
+          } else {
+            this.activeCarryoverPopup.set(remaining[0] ?? null);
+          }
+        },
+        error: () => this.respondingCarryover.set(false),
+      });
+  }
 
   toggleMenu(): void {
     this.notifOpen.set(false);
