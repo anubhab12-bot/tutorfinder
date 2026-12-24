@@ -45,6 +45,48 @@ export class TutorFeeEntry {
   isActive!: boolean;
 }
 
+@Schema({ _id: false })
+export class BookedSeatEntry {
+  @Prop({ required: true, min: 1 })
+  seatNumber!: number;
+
+  @Prop({ required: true })
+  parentUserId!: string;
+
+  @Prop({ default: '' })
+  studentName!: string;
+
+  @Prop({ default: () => new Date() })
+  bookedAt!: Date;
+}
+
+@Schema({ _id: false })
+export class TutorBatchEntry {
+  @Prop({ required: true })
+  batchId!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 120 })
+  batchName!: string;
+
+  @Prop({ required: true, min: 1, max: 7, default: 2 })
+  daysPerWeek!: number;
+
+  @Prop({ default: 'Mon, Thu · 6:00 PM', trim: true, maxlength: 120 })
+  scheduleDays!: string;
+
+  @Prop({ required: true })
+  bookingStartDate!: string; // YYYY-MM-DD (3-month join window starts here)
+
+  @Prop({ required: true, min: 0, max: 200, default: 0 })
+  carryoverCount!: number;
+
+  @Prop({ required: true, min: 0, max: 200, default: 5 })
+  newSeatsToAdd!: number;
+
+  @Prop({ type: [BookedSeatEntry], default: [] })
+  bookedSeats!: BookedSeatEntry[];
+}
+
 @Schema({ collection: 'tutor_profiles', timestamps: true })
 export class TutorProfileEntity {
   @Prop({ required: true, unique: true, index: true })
@@ -103,6 +145,9 @@ export class TutorProfileEntity {
 
   @Prop({ type: [TutorFeeEntry], default: [] })
   fees!: TutorFeeEntry[];
+
+  @Prop({ type: [TutorBatchEntry], default: [] })
+  batches!: TutorBatchEntry[];
 
   @Prop({ default: '' })
   areaLabel!: string;
