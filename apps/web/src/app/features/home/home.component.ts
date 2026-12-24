@@ -49,19 +49,9 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
             </button>
             <span class="muted small">{{ locationLabel() }}</span>
           </div>
-        </div>
 
-        @if (isTutor()) {
-          <div class="hero-art card">
-            <div class="map-head">
-              <strong>Tutor workspace</strong>
-              <span class="pill">Privacy protected</span>
-            </div>
-            <p class="muted">
-              Other tutors' personal profiles are hidden for tutor accounts. Manage your own
-              profile, batch seat availability, and parent admission enquiries below.
-            </p>
-            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+          @if (isTutor()) {
+            <div class="tutor-quick-bar">
               <a
                 [routerLink]="auth.user()?.tutorProfileId ? ['/tutor', auth.user()!.tutorProfileId!] : '/tutor/onboarding'"
                 class="btn btn-primary"
@@ -70,37 +60,42 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
               </a>
               <a routerLink="/messages" class="btn btn-outline">Enquiries &amp; Chat</a>
             </div>
+          }
+        </div>
+
+        <div class="hero-art card">
+          <div class="map-head">
+            <strong>{{ catalog.tutors().length }} tutors available nearby</strong>
+            <span class="pill">{{ isTutor() ? 'Peer overview' : 'Live preview' }}</span>
           </div>
-        } @else {
-          <div class="hero-art card">
-            <div class="map-head">
-              <strong>{{ catalog.tutors().length }} tutors available nearby</strong>
-              <span class="pill">Live preview</span>
-            </div>
-            <tf-nearby-tutors-map
-              [centerLat]="catalog.centerCoords().lat"
-              [centerLng]="catalog.centerCoords().lng"
-              [radiusKm]="6"
-              [height]="290"
-              [tutors]="catalog.tutors()"
-              [selectedId]="selectedId()"
-              (tutorSelected)="selectedId.set($event)"
-              (centerChanged)="onMapCenterChanged($event)"
-            />
-            <p class="map-hint muted">
-              Tap anywhere on the map to explore verified tutors around that neighborhood.
-            </p>
-          </div>
-        }
+          <tf-nearby-tutors-map
+            [centerLat]="catalog.centerCoords().lat"
+            [centerLng]="catalog.centerCoords().lng"
+            [radiusKm]="6"
+            [height]="290"
+            [tutors]="catalog.tutors()"
+            [selectedId]="selectedId()"
+            (tutorSelected)="selectedId.set($event)"
+            (centerChanged)="onMapCenterChanged($event)"
+          />
+          <p class="map-hint muted">
+            Tap anywhere on the map to explore verified tutors around that neighborhood.
+          </p>
+        </div>
       </div>
     </section>
 
-    @if (!isTutor()) {
     <section class="wrap section">
       <div class="section-head">
         <div>
           <h2>Featured verified tutors near you</h2>
-          <p class="muted">Approved profiles ready for home visit or tutor-location sessions</p>
+          <p class="muted">
+            {{
+              isTutor()
+                ? 'Non-personal marketplace overview (personal bio, photo & schooling hidden for peer tutors)'
+                : 'Approved profiles ready for home visit or tutor-location sessions'
+            }}
+          </p>
         </div>
         <a routerLink="/find-tutors" class="btn btn-outline">View map &amp; all tutors</a>
       </div>
@@ -109,14 +104,14 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
         @for (t of catalog.tutors().slice(0, 3); track t.id) {
           <article class="card tutor-card">
             <div class="person">
-              @if (t.profilePhotoUrl) {
+              @if (!isTutor() && t.profilePhotoUrl) {
                 <img [src]="t.profilePhotoUrl" [alt]="t.displayName" class="avatar avatar-img" />
               } @else {
                 <div class="avatar">{{ t.initials }}</div>
               }
               <div>
                 <h3>{{ t.displayName }}</h3>
-                <span class="muted">{{ t.distanceKm }} km away</span>
+                <span class="muted">{{ t.distanceKm }} km away · {{ t.yearsExperience }} yrs exp</span>
               </div>
               <span class="pill">Verified</span>
             </div>
@@ -125,15 +120,21 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
                 <span class="tag">{{ s }}</span>
               }
             </div>
-            <p class="bio">
-              {{ plainBioPreview(t.bio) }}
-              <a
-                [routerLink]="auth.isAuthenticated() ? ['/tutor', t.id] : ['/login']"
-                class="see-more-link"
-              >
-                See more →
-              </a>
-            </p>
+            @if (!isTutor()) {
+              <p class="bio">
+                {{ plainBioPreview(t.bio) }}
+                <a
+                  [routerLink]="auth.isAuthenticated() ? ['/tutor', t.id] : ['/login']"
+                  class="see-more-link"
+                >
+                  See more →
+                </a>
+              </p>
+            } @else {
+              <p class="bio">
+                {{ t.classes.join(', ') }} · {{ t.boards.join(', ') || 'All boards' }}
+              </p>
+            }
             <div class="cardfoot">
               <div>
                 <strong class="price">₹{{ t.startingFee }}</strong>
@@ -143,14 +144,13 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
                 [routerLink]="auth.isAuthenticated() ? ['/tutor', t.id] : ['/login']"
                 class="btn btn-outline"
               >
-                {{ auth.isAuthenticated() ? 'View profile →' : 'Sign in to view →' }}
+                {{ isTutor() ? 'View summary →' : (auth.isAuthenticated() ? 'View profile →' : 'Sign in to view →') }}
               </a>
             </div>
           </article>
         }
       </div>
     </section>
-    }
   `,
   styles: `
     .hero {
@@ -240,6 +240,12 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
     .map-hint {
       margin: 8px 0 0;
       font-size: 11px;
+    }
+    .tutor-quick-bar {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+      flex-wrap: wrap;
     }
     .avatar-img {
       object-fit: cover;

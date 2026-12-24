@@ -19,20 +19,13 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
   template: `
     <section class="wrap page">
       @if (auth.user()?.role === TUTOR_ROLE) {
-        <tf-state-banner
-          kind="error"
-          title="Tutor directory restricted"
-          message="As a tutor, you cannot view other tutors' personal details."
-        />
-        <p>
-          <a
-            [routerLink]="auth.user()?.tutorProfileId ? ['/tutor', auth.user()!.tutorProfileId!] : '/tutor/onboarding'"
-            class="btn btn-primary"
-          >
-            Go to My Tutor Profile
-          </a>
-        </p>
-      } @else {
+        <div class="suggest-banner">
+          <strong>Peer Privacy Mode</strong>
+          <span>
+            You can view other tutors' non-personal teaching details (subjects, classes, experience, fees &amp; approximate area). Personal photos, bios, schooling, and occupation are hidden.
+          </span>
+        </div>
+      }
       <div class="page-head">
         <div>
           <h1>Find tutors near you</h1>
@@ -236,7 +229,6 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
           />
         </aside>
       </div>
-      }
     </section>
   `,
   styles: `
