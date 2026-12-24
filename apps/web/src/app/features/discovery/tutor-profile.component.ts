@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -10,7 +11,11 @@ import {
 } from '@tutorfinder/contracts';
 import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
-import { TutorCard, TutorCatalogService } from '../../core/services/tutor-catalog.service';
+import {
+  TutorBatchView,
+  TutorCard,
+  TutorCatalogService,
+} from '../../core/services/tutor-catalog.service';
 import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-map.component';
 import { StateBannerComponent } from '../../shared/components/state-banner.component';
 
@@ -35,6 +40,7 @@ interface PublicTutorApiResponse {
   batchGenderMode?: string;
   availableTimeSlots?: string[];
   fees: { amount: number; billingUnit: 'HOURLY' | 'MONTHLY' | 'PER_SESSION' }[];
+  batches?: TutorBatchView[];
   areaLabel: string;
   approxCoordinates: { lat: number; lng: number };
   serviceRadiusKm: number;
@@ -46,7 +52,7 @@ interface PublicTutorApiResponse {
 @Component({
   selector: 'tf-tutor-profile',
   standalone: true,
-  imports: [RouterLink, ReactiveFormsModule, StateBannerComponent, NearbyTutorsMapComponent],
+  imports: [RouterLink, ReactiveFormsModule, StateBannerComponent, NearbyTutorsMapComponent, DatePipe],
   template: `
     <section class="wrap page">
       @if (loading() && !tutor()) {
@@ -179,6 +185,174 @@ interface PublicTutorApiResponse {
                 </dl>
               </article>
             </div>
+
+            <article class="card section-card">
+              <div class="batch-head">
+                <div>
+                  <h2>Batch Seat Booking</h2>
+                  <p class="muted small">
+                    Join within <strong>3 months</strong> from the batch booking start date. Carryover seats are blocked; green seats are open.
+                  </p>
+                </div>
+                @if (isOwnProfile()) {
+                  <button
+                    type="button"
+                    class="btn btn-outline"
+                    (click)="showBatchEditor.set(!showBatchEditor())"
+                  >
+                    {{ showBatchEditor() ? 'Close Batch Editor' : '+ Add / Edit Batch Seats' }}
+                  </button>
+                }
+              </div>
+
+              @if (isOwnProfile() && showBatchEditor()) {
+                <form [formGroup]="batchForm" (ngSubmit)="saveBatch()" class="batch-editor">
+                  <div class="two-col">
+                    <label>
+                      <span>Batch name</span>
+                      <input formControlName="batchName" class="field" placeholder="e.g. Mon & Thu Class 10" />
+                    </label>
+                    <label>
+                      <span>Days per week</span>
+                      <select formControlName="daysPerWeek" class="field">
+                        <option [value]="1">1 day / week</option>
+                        <option [value]="2">2 days / week</option>
+                        <option [value]="3">3 days / week</option>
+                        <option [value]="4">4 days / week</option>
+                        <option [value]="5">5 days / week</option>
+                        <option [value]="6">6 days / week</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="two-col">
+                    <label>
+                      <span>Schedule days &amp; time</span>
+                      <input formControlName="scheduleDays" class="field" placeholder="e.g. Mon, Thu · 6:00 PM" />
+                    </label>
+                    <label>
+                      <span>Booking start date (3-month window)</span>
+                      <input type="date" formControlName="bookingStartDate" class="field" />
+                    </label>
+                  </div>
+                  <div class="two-col">
+                    <label>
+                      <span>Carryover students (blocked seats)</span>
+                      <input type="number" formControlName="carryoverCount" min="0" max="200" class="field" />
+                    </label>
+                    <label>
+                      <span>New seats to add (open for booking)</span>
+                      <input type="number" formControlName="newSeatsToAdd" min="0" max="200" class="field" />
+                    </label>
+                  </div>
+                  <button type="submit" class="btn btn-primary" [disabled]="batchForm.invalid || savingBatch()">
+                    {{ savingBatch() ? 'Saving batch...' : 'Save Batch & Update Seat Map' }}
+                  </button>
+                </form>
+              }
+
+              @if (!t.batches || t.batches.length === 0) {
+                <p class="muted small">
+                  {{ isOwnProfile() ? 'No batches configured yet. Click "+ Add / Edit Batch Seats" above to open seats.' : 'This tutor has not opened batch seat booking yet — use Send Enquiry on the right to connect.' }}
+                </p>
+              } @else {
+                <div class="batch-tabs">
+                  @for (b of t.batches; track b.batchId) {
+                    <button
+                      type="button"
+                      class="batch-tab"
+                      [class.active]="activeBatch()?.batchId === b.batchId"
+                      (click)="selectBatch(b.batchId)"
+                    >
+                      <strong>{{ b.batchName }}</strong>
+                      <span>{{ b.daysPerWeek }} days/wk · {{ b.scheduleDays }}</span>
+                    </button>
+                  }
+                </div>
+
+                @if (activeBatch(); as b) {
+                  <div class="window-bar">
+                    <span>
+                      Joining window:
+                      <strong>{{ b.bookingStartDate | date: 'mediumDate' }}</strong> →
+                      <strong>{{ b.bookingEndDate | date: 'mediumDate' }}</strong>
+                      (3 months)
+                    </span>
+                    <span class="window-pill" [class.closed]="!isBatchWindowOpen(b)">
+                      {{ isBatchWindowOpen(b) ? 'Booking Open' : 'Window Closed' }}
+                    </span>
+                  </div>
+
+                  <div class="bms-stage">
+                    <div class="whiteboard">TEACHER'S WHITEBOARD / DESK · {{ b.daysPerWeek }} DAYS/WEEK</div>
+
+                    <div class="seat-legend">
+                      <span><i class="leg avail"></i> Available ({{ availableSeatCount(b) }})</span>
+                      <span><i class="leg sel"></i> Selected</span>
+                      <span><i class="leg block"></i> Carryover Blocked ({{ b.carryoverCount }})</span>
+                      <span><i class="leg booked"></i> Booked ({{ b.bookedSeatNumbers.length }})</span>
+                    </div>
+
+                    <div class="seat-grid">
+                      @for (seat of buildSeats(b); track seat.num) {
+                        <button
+                          type="button"
+                          class="seat"
+                          [class.blocked]="seat.state === 'blocked'"
+                          [class.booked]="seat.state === 'booked'"
+                          [class.selected]="selectedSeat() === seat.num"
+                          [class.available]="seat.state === 'available'"
+                          [disabled]="seat.state !== 'available' || isOwnProfile() || !isBatchWindowOpen(b)"
+                          [title]="
+                            seat.state === 'blocked'
+                              ? 'Carryover student (blocked)'
+                              : seat.state === 'booked'
+                                ? 'Already booked'
+                                : 'Seat S' + seat.num + ' — Available'
+                          "
+                          (click)="selectedSeat.set(seat.num)"
+                        >
+                          <span class="seat-num">S{{ seat.num }}</span>
+                          <span class="seat-sub">
+                            {{ seat.state === 'blocked' ? 'Locked' : seat.state === 'booked' ? 'Booked' : 'Open' }}
+                          </span>
+                        </button>
+                      }
+                    </div>
+                  </div>
+
+                  @if (bookingMessage()) {
+                    <div class="booking-ok">{{ bookingMessage() }}</div>
+                  }
+                  @if (bookingError()) {
+                    <div class="booking-err">{{ bookingError() }}</div>
+                  }
+
+                  @if (!isOwnProfile() && selectedSeat(); as sNum) {
+                    <div class="confirm-seat-bar">
+                      <div>
+                        <strong>Selected: Seat S{{ sNum }}</strong>
+                        <span class="muted small">in {{ b.batchName }}</span>
+                      </div>
+                      <input
+                        type="text"
+                        class="field seat-student-input"
+                        [value]="studentName()"
+                        (input)="studentName.set($any($event.target).value)"
+                        placeholder="Student name (optional)"
+                      />
+                      <button
+                        type="button"
+                        class="btn btn-primary"
+                        [disabled]="bookingSeat()"
+                        (click)="confirmSeatBooking(b.batchId, sNum)"
+                      >
+                        {{ bookingSeat() ? 'Booking...' : 'Book Seat S' + sNum }}
+                      </button>
+                    </div>
+                  }
+                }
+              }
+            </article>
 
             <article class="card section-card">
               <h2>Subjects, Classes &amp; Boards</h2>
@@ -362,6 +536,39 @@ interface PublicTutorApiResponse {
     .fee-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
     .fee-amt { font-size: 22px; color: var(--purple); }
     .map-box { margin-top: 10px; }
+    .batch-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .batch-head h2 { margin-bottom: 4px; }
+    .batch-editor { border: 1px solid #d9d5ff; background: var(--purple-soft); border-radius: 14px; padding: 14px; display: grid; gap: 10px; margin-bottom: 16px; }
+    .batch-editor .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .batch-editor label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; }
+    .batch-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .batch-tab { text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 10px 14px; display: grid; gap: 2px; cursor: pointer; font-size: 12px; }
+    .batch-tab.active { border-color: var(--purple); background: var(--purple-soft); color: var(--purple); }
+    .window-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; margin-bottom: 12px; padding: 9px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+    .window-pill { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 20px; background: var(--green-soft); color: var(--green); }
+    .window-pill.closed { background: #fee2e2; color: #b91c1c; }
+    .bms-stage { border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: #fafbff; display: grid; gap: 14px; }
+    .whiteboard { text-align: center; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: var(--purple); background: linear-gradient(180deg, #e9e7ff, #f6f6ff); border: 1px solid #d9d5ff; border-radius: 10px; padding: 7px 12px; }
+    .seat-legend { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; font-size: 12px; color: var(--muted); }
+    .seat-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .leg { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+    .leg.avail { border: 2px solid #16a34a; background: #ffffff; }
+    .leg.sel { background: var(--purple); border: 2px solid var(--purple); }
+    .leg.block { background: #cbd5e1; border: 2px solid #94a3b8; }
+    .leg.booked { background: #475569; border: 2px solid #334155; }
+    .seat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 10px; }
+    .seat { border-radius: 10px 10px 6px 6px; padding: 8px 4px; display: grid; justify-items: center; gap: 2px; cursor: pointer; transition: transform 0.12s ease; }
+    .seat-num { font-size: 12px; font-weight: 800; }
+    .seat-sub { font-size: 10px; font-weight: 600; }
+    .seat.available { background: #ffffff; border: 2px solid #16a34a; color: #15803d; }
+    .seat.available:hover:not(:disabled) { transform: translateY(-2px); background: #f0fdf4; }
+    .seat.selected { background: var(--purple); border: 2px solid var(--purple); color: #ffffff; }
+    .seat.blocked { background: #e2e8f0; border: 2px dashed #94a3b8; color: #475569; cursor: not-allowed; }
+    .seat.booked { background: #475569; border: 2px solid #334155; color: #f8fafc; cursor: not-allowed; }
+    .confirm-seat-bar { margin-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px; border-radius: 12px; background: var(--purple-soft); border: 1px solid #d9d5ff; }
+    .seat-student-input { flex: 1; min-width: 170px; }
+    .booking-ok { margin-top: 10px; background: var(--green-soft); color: var(--green); padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 700; }
+    .booking-err { margin-top: 10px; background: #fee2e2; color: #b91c1c; padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 700; }
     .sticky { position: sticky; top: 88px; display: grid; gap: 10px; }
     .owner-badge { display: inline-block; width: fit-content; background: var(--purple-soft); color: var(--purple); font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 20px; }
     .owner-actions { display: grid; gap: 8px; margin-top: 4px; }
@@ -396,10 +603,27 @@ export class TutorProfileComponent {
   readonly enquiryError = signal('');
   readonly maskedNotice = signal('');
   readonly createdEnquiryId = signal<string | null>(null);
+  readonly selectedBatchId = signal<string | null>(null);
+  readonly selectedSeat = signal<number | null>(null);
+  readonly studentName = signal('');
+  readonly bookingSeat = signal(false);
+  readonly bookingMessage = signal('');
+  readonly bookingError = signal('');
+  readonly showBatchEditor = signal(false);
+  readonly savingBatch = signal(false);
   readonly isOwnProfile = computed(() => {
     const user = this.auth.user();
     const id = this.route.snapshot.paramMap.get('id') ?? '';
     return Boolean(user && user.tutorProfileId === id);
+  });
+
+  readonly batchForm = this.fb.nonNullable.group({
+    batchName: ['Evening Class 10 Batch', [Validators.required, Validators.minLength(2)]],
+    daysPerWeek: [2, [Validators.required, Validators.min(1), Validators.max(7)]],
+    scheduleDays: ['Mon, Thu · 6:00 PM', Validators.required],
+    bookingStartDate: [new Date().toISOString().slice(0, 10), Validators.required],
+    carryoverCount: [0, [Validators.required, Validators.min(0)]],
+    newSeatsToAdd: [6, [Validators.required, Validators.min(0)]],
   });
 
   readonly form = this.fb.nonNullable.group({
@@ -454,6 +678,7 @@ export class TutorProfileComponent {
           serviceRadiusKm: doc.serviceRadiusKm,
           startingFee: doc.fees?.[0]?.amount ?? local?.startingFee ?? 0,
           billingUnit: doc.fees?.[0]?.billingUnit ?? local?.billingUnit ?? 'MONTHLY',
+          batches: doc.batches ?? [],
           ratingAverage: doc.ratingAverage,
           ratingCount: doc.ratingCount,
           verified: true,
@@ -533,11 +758,129 @@ export class TutorProfileComponent {
 
   private applyTutor(t: TutorCard): void {
     this.tutor.set(t);
+    if (t.batches?.length && !this.selectedBatchId()) {
+      this.selectedBatchId.set(t.batches[0].batchId);
+    }
     this.form.patchValue({
       subject: t.subjects[0] ?? 'Mathematics',
       classLevel: t.classes[0] ?? 'Class 10',
       arrangement: t.arrangements[0] ?? TeachingArrangement.HOME_VISIT,
     });
+  }
+
+  activeBatch(): TutorBatchView | null {
+    const list = this.tutor()?.batches ?? [];
+    if (list.length === 0) return null;
+    const id = this.selectedBatchId();
+    return (id ? list.find((b) => b.batchId === id) : undefined) ?? list[0];
+  }
+
+  selectBatch(batchId: string): void {
+    this.selectedBatchId.set(batchId);
+    this.selectedSeat.set(null);
+    this.bookingMessage.set('');
+    this.bookingError.set('');
+  }
+
+  isBatchWindowOpen(b: TutorBatchView): boolean {
+    const today = new Date().toISOString().slice(0, 10);
+    return today >= b.bookingStartDate && today <= b.bookingEndDate;
+  }
+
+  availableSeatCount(b: TutorBatchView): number {
+    return Math.max(0, b.newSeatsToAdd - (b.bookedSeatNumbers?.length ?? 0));
+  }
+
+  buildSeats(b: TutorBatchView): { num: number; state: 'blocked' | 'booked' | 'available' }[] {
+    const total = Math.max(0, b.carryoverCount) + Math.max(0, b.newSeatsToAdd);
+    const booked = new Set(b.bookedSeatNumbers ?? []);
+    const seats: { num: number; state: 'blocked' | 'booked' | 'available' }[] = [];
+    for (let i = 1; i <= total; i++) {
+      if (i <= b.carryoverCount) {
+        seats.push({ num: i, state: 'blocked' });
+      } else if (booked.has(i)) {
+        seats.push({ num: i, state: 'booked' });
+      } else {
+        seats.push({ num: i, state: 'available' });
+      }
+    }
+    return seats;
+  }
+
+  saveBatch(): void {
+    if (this.batchForm.invalid || this.savingBatch()) return;
+    const v = this.batchForm.getRawValue();
+    this.savingBatch.set(true);
+    this.bookingError.set('');
+    this.api
+      .post<TutorBatchView[]>('/tutors/batches', {
+        batchName: v.batchName.trim(),
+        daysPerWeek: Number(v.daysPerWeek) || 2,
+        scheduleDays: v.scheduleDays.trim(),
+        bookingStartDate: v.bookingStartDate,
+        carryoverCount: Number(v.carryoverCount) || 0,
+        newSeatsToAdd: Number(v.newSeatsToAdd) || 0,
+      })
+      .subscribe({
+        next: (batches) => {
+          this.savingBatch.set(false);
+          this.showBatchEditor.set(false);
+          const current = this.tutor();
+          if (current) {
+            this.tutor.set({ ...current, batches });
+            if (batches.length > 0) {
+              this.selectedBatchId.set(batches[batches.length - 1].batchId);
+            }
+          }
+          this.bookingMessage.set('Batch saved and seat map updated!');
+        },
+        error: (err: { error?: { message?: string | string[] } }) => {
+          this.savingBatch.set(false);
+          const msg = err?.error?.message;
+          this.bookingError.set(
+            Array.isArray(msg) ? msg.join(', ') : (msg ?? 'Could not save batch.'),
+          );
+        },
+      });
+  }
+
+  confirmSeatBooking(batchId: string, seatNumber: number): void {
+    const t = this.tutor();
+    if (!t || this.bookingSeat()) return;
+    const token = this.auth.accessToken();
+    if (!token || token.startsWith('preview-')) {
+      this.bookingError.set('Please sign in as a Parent / Guardian to book a seat.');
+      return;
+    }
+    this.bookingSeat.set(true);
+    this.bookingError.set('');
+    this.bookingMessage.set('');
+    this.api
+      .post<{ bookedSeatNumber: number; batches: TutorBatchView[] }>(
+        `/tutors/${t.id}/batches/${batchId}/book`,
+        {
+          seatNumber,
+          studentName: this.studentName().trim() || undefined,
+        },
+      )
+      .subscribe({
+        next: (res) => {
+          this.bookingSeat.set(false);
+          this.selectedSeat.set(null);
+          this.studentName.set('');
+          this.tutor.set({ ...t, batches: res.batches });
+          this.bookingMessage.set(
+            `Seat S${res.bookedSeatNumber} booked! You can join classes within the 3-month window.`,
+          );
+        },
+        error: (err: { error?: { message?: string | string[] } }) => {
+          this.bookingSeat.set(false);
+          const msg = err?.error?.message;
+          this.bookingError.set(
+            Array.isArray(msg) ? msg.join(', ') : (msg ?? 'Could not book seat.'),
+          );
+        },
+      });
   }
 
   submitEnquiry(): void {

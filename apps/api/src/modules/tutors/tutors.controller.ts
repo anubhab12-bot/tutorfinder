@@ -22,6 +22,7 @@ import {
   TutorProfileStatus,
   UserRole,
 } from '@tutorfinder/contracts';
+import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -29,11 +30,14 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
+import { randomUUID } from 'crypto';
 import { Model } from 'mongoose';
 import {
   AuthenticatedRequest,
@@ -48,6 +52,54 @@ import {
 } from '../discovery/ranking.util';
 import { buildDescriptiveTutorBio } from './bio-generator.util';
 import { TutorProfileDocument, TutorProfileEntity } from './tutor.schema';
+
+class UpsertBatchDto {
+  @IsOptional()
+  @IsString()
+  batchId?: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  batchName!: string;
+
+  @IsNumber()
+  @Min(1)
+  @Max(7)
+  daysPerWeek!: number;
+
+  @IsString()
+  @MaxLength(120)
+  scheduleDays!: string;
+
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'bookingStartDate must be YYYY-MM-DD',
+  })
+  bookingStartDate!: string;
+
+  @IsNumber()
+  @Min(0)
+  @Max(200)
+  carryoverCount!: number;
+
+  @IsNumber()
+  @Min(0)
+  @Max(200)
+  newSeatsToAdd!: number;
+}
+
+class BookSeatDto {
+  @IsNumber()
+  @Min(1)
+  @Max(400)
+  seatNumber!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  studentName?: string;
+}
 
 class UpsertTutorProfileDto {
   @IsString()
@@ -157,6 +209,12 @@ class UpsertTutorProfileDto {
   @IsOptional()
   @IsBoolean()
   phoneOptIn?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => UpsertBatchDto)
+  batches?: UpsertBatchDto[];
 }
 
 class AddFeeDto {
@@ -503,6 +561,20 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
           },
           availableDays: dto.availableDays ?? [],
           phoneOptIn: dto.phoneOptIn ?? false,
+          ...(dto.batches
+            ? {
+                batches: dto.batches.map((b) => ({
+                  batchId: b.batchId || randomUUID(),
+                  batchName: b.batchName.trim(),
+                  daysPerWeek: b.daysPerWeek,
+                  scheduleDays: b.scheduleDays.trim(),
+                  bookingStartDate: b.bookingStartDate,
+                  carryoverCount: b.carryoverCount,
+                  newSeatsToAdd: b.newSeatsToAdd,
+                  bookedSeats: [],
+                })),
+              }
+            : {}),
         },
         $setOnInsert: {
           status: TutorProfileStatus.APPROVED,
@@ -603,6 +675,144 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     return { status: profile.status, isPublished: profile.isPublished };
   }
 
+  @Post('batches')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.TUTOR)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Add or update a tutor batch with carryover & available seats' })
+  async upsertBatch(@Req() req: AuthenticatedRequest, @Body() dto: UpsertBatchDto) {
+    const profile = await this.tutorModel.findOne({ userId: req.user!.sub });
+    if (!profile) {
+      throw new NotFoundException('Create your tutor profile before managing batches.');
+    }
+
+    const idx = dto.batchId
+      ? profile.batches.findIndex((b) => b.batchId === dto.batchId)
+      : -1;
+
+    if (idx >= 0) {
+      const existing = profile.batches[idx];
+      existing.batchName = dto.batchName.trim();
+      existing.daysPerWeek = dto.daysPerWeek;
+      existing.scheduleDays = dto.scheduleDays.trim();
+      existing.bookingStartDate = dto.bookingStartDate;
+      existing.carryoverCount = dto.carryoverCount;
+      existing.newSeatsToAdd = dto.newSeatsToAdd;
+    } else {
+      profile.batches.push({
+        batchId: dto.batchId || randomUUID(),
+        batchName: dto.batchName.trim(),
+        daysPerWeek: dto.daysPerWeek,
+        scheduleDays: dto.scheduleDays.trim(),
+        bookingStartDate: dto.bookingStartDate,
+        carryoverCount: dto.carryoverCount,
+        newSeatsToAdd: dto.newSeatsToAdd,
+        bookedSeats: [],
+      });
+    }
+
+    await profile.save();
+    return this.mapPublicBatches(profile.batches);
+  }
+
+  @Post(':id/batches/:batchId/book')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.PARENT)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Book an available seat in a tutor batch (3-month join window)' })
+  async bookSeat(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('batchId') batchId: string,
+    @Body() dto: BookSeatDto,
+  ) {
+    const profile = await this.tutorModel.findOne({
+      _id: id,
+      status: TutorProfileStatus.APPROVED,
+      isPublished: true,
+    });
+    if (!profile) {
+      throw new NotFoundException('Approved tutor not found.');
+    }
+
+    const batch = profile.batches.find((b) => b.batchId === batchId);
+    if (!batch) {
+      throw new NotFoundException('Batch not found.');
+    }
+
+    const start = new Date(`${batch.bookingStartDate}T00:00:00.000Z`);
+    const end = new Date(start);
+    end.setMonth(end.getMonth() + 3);
+    end.setHours(23, 59, 59, 999);
+    const now = new Date();
+    if (now < start || now > end) {
+      throw new BadRequestException(
+        `Seat booking is only open from ${batch.bookingStartDate} to ${end.toISOString().slice(0, 10)} (3-month window).`,
+      );
+    }
+
+    const minOpenSeat = batch.carryoverCount + 1;
+    const maxSeat = batch.carryoverCount + batch.newSeatsToAdd;
+    if (dto.seatNumber < minOpenSeat || dto.seatNumber > maxSeat) {
+      throw new BadRequestException(
+        dto.seatNumber <= batch.carryoverCount
+          ? 'This seat is blocked for an existing carryover student.'
+          : 'Invalid seat number for this batch.',
+      );
+    }
+
+    const updated = await this.tutorModel.findOneAndUpdate(
+      {
+        _id: id,
+        batches: {
+          $elemMatch: {
+            batchId,
+            'bookedSeats.seatNumber': { $ne: dto.seatNumber },
+          },
+        },
+      },
+      {
+        $push: {
+          'batches.$.bookedSeats': {
+            seatNumber: dto.seatNumber,
+            parentUserId: req.user!.sub,
+            studentName: dto.studentName?.trim() ?? '',
+            bookedAt: new Date(),
+          },
+        },
+      },
+      { new: true },
+    );
+
+    if (!updated) {
+      throw new BadRequestException('Seat was already booked by another student.');
+    }
+
+    return {
+      bookedSeatNumber: dto.seatNumber,
+      batches: this.mapPublicBatches(updated.batches),
+    };
+  }
+
+  private mapPublicBatches(batches: TutorProfileEntity['batches']) {
+    return (batches ?? []).map((b) => {
+      const start = new Date(`${b.bookingStartDate}T00:00:00.000Z`);
+      const end = new Date(start);
+      end.setMonth(end.getMonth() + 3);
+      return {
+        batchId: b.batchId,
+        batchName: b.batchName,
+        daysPerWeek: b.daysPerWeek,
+        scheduleDays: b.scheduleDays,
+        bookingStartDate: b.bookingStartDate,
+        bookingEndDate: Number.isNaN(end.getTime()) ? b.bookingStartDate : end.toISOString().slice(0, 10),
+        carryoverCount: b.carryoverCount,
+        newSeatsToAdd: b.newSeatsToAdd,
+        bookedSeatNumbers: (b.bookedSeats ?? []).map((s) => s.seatNumber),
+      };
+    });
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get public tutor profile (privacy-safe)' })
   async getPublicProfile(@Param('id') id: string) {
@@ -636,6 +846,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       batchGenderMode: doc.batchGenderMode,
       availableTimeSlots: doc.availableTimeSlots ?? [],
       fees: doc.fees.filter((f) => f.isActive),
+      batches: this.mapPublicBatches(doc.batches),
       areaLabel: doc.areaLabel,
       approxCoordinates: { lat: tLat, lng: tLng },
       serviceRadiusKm: doc.serviceRadiusKm,

@@ -266,6 +266,47 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
                   </select>
                 </label>
               </div>
+
+              <div class="group-box batch-setup">
+                <span class="label-title">Initial Batch &amp; Seat Booking Setup (students can join up to 3 months from start date)</span>
+                <div class="two-col">
+                  <label>
+                    <span>Batch name</span>
+                    <input formControlName="batchName" class="field" placeholder="e.g. Evening Class 10 Batch" />
+                  </label>
+                  <label>
+                    <span>Classes per week</span>
+                    <select formControlName="daysPerWeek" class="field">
+                      <option [value]="1">1 day / week</option>
+                      <option [value]="2">2 days / week</option>
+                      <option [value]="3">3 days / week</option>
+                      <option [value]="4">4 days / week</option>
+                      <option [value]="5">5 days / week</option>
+                      <option [value]="6">6 days / week</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="two-col">
+                  <label>
+                    <span>Schedule days &amp; time</span>
+                    <input formControlName="scheduleDays" class="field" placeholder="e.g. Mon, Thu · 6:00 PM" />
+                  </label>
+                  <label>
+                    <span>Seat booking start date</span>
+                    <input type="date" formControlName="bookingStartDate" class="field" />
+                  </label>
+                </div>
+                <div class="two-col">
+                  <label>
+                    <span>Existing carryover students (blocked seats)</span>
+                    <input type="number" formControlName="carryoverCount" min="0" max="200" class="field" />
+                  </label>
+                  <label>
+                    <span>New seats to open for booking</span>
+                    <input type="number" formControlName="newSeatsToAdd" min="0" max="200" class="field" />
+                  </label>
+                </div>
+              </div>
             } @else if (step() === 3) {
               <h2>3. Teaching location &amp; service radius</h2>
 
@@ -436,6 +477,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
     .group-box { display: grid; gap: 8px; }
     .label-title { font-size: 12px; font-weight: 700; }
     .chip-grid { display: flex; gap: 10px; flex-wrap: wrap; }
+    .batch-setup { border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--bg); }
     .check-chip { flex-direction: row; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; background: var(--bg); font-weight: 600; cursor: pointer; }
     .selected-chip { border: 1px solid #d9d5ff; background: var(--purple-soft); color: var(--purple); border-radius: 20px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .loc-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -521,6 +563,12 @@ export class TutorOnboardingComponent {
     batchLarge: [false],
     batchGenderMode: [BatchGenderMode.CO_ED, Validators.required],
     availableTimeSlot: ['Evening (5 PM – 8 PM)', Validators.required],
+    batchName: ['Regular Tuition Batch'],
+    daysPerWeek: [2],
+    scheduleDays: ['Mon, Thu · 6:00 PM'],
+    bookingStartDate: [new Date().toISOString().slice(0, 10)],
+    carryoverCount: [0],
+    newSeatsToAdd: [6],
     state: [this.auth.user()?.state ?? ''],
     city: [this.auth.user()?.city ?? ''],
     pincode: [this.auth.user()?.pincode ?? '', [Validators.pattern(/^\d{6}$/)]],
@@ -850,6 +898,16 @@ export class TutorOnboardingComponent {
         longitude: this.coords().lng,
         serviceRadiusKm: Math.min(Math.max(Number(v.radiusKm) || 5, 1), 30),
         phoneOptIn: false,
+        batches: [
+          {
+            batchName: v.batchName.trim() || 'Regular Tuition Batch',
+            daysPerWeek: Number(v.daysPerWeek) || 2,
+            scheduleDays: v.scheduleDays.trim() || v.availableTimeSlot,
+            bookingStartDate: v.bookingStartDate || new Date().toISOString().slice(0, 10),
+            carryoverCount: Math.max(0, Number(v.carryoverCount) || 0),
+            newSeatsToAdd: Math.max(0, Number(v.newSeatsToAdd) || 0),
+          },
+        ],
       })
       .subscribe({
         next: (profile) => {
