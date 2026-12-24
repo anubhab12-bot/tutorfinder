@@ -25,6 +25,9 @@ export class CommunityEntity {
   @Prop({ type: [String], default: [] })
   memberUserIds!: string[];
 
+  @Prop({ enum: ['GUARDIAN', 'TUTOR'], default: 'GUARDIAN', index: true })
+  audience!: 'GUARDIAN' | 'TUTOR';
+
   @Prop({ default: true })
   isPublic!: boolean;
 }

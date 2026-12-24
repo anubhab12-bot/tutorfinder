@@ -1,21 +1,21 @@
 :root {
-  --ink: #17192d;
-  --muted: #5c6075;
-  --line: #e9eaf2;
-  --bg: #f7f8fc;
-  --purple: #5848e8;
-  --purple-hover: #4939d6;
-  --purple-soft: #f0efff;
-  --green: #15966b;
-  --green-soft: #e9f8f1;
-  --amber: #e49b32;
-  --danger: #c62828;
-  --danger-soft: #fdecea;
+  --ink: #111827;
+  --muted: #525b6e;
+  --line: #e4e6ec;
+  --bg: #faf9f6;
+  --purple: #1e3a8a;
+  --purple-hover: #172e6e;
+  --purple-soft: #eef2ff;
+  --green: #0f766e;
+  --green-soft: #ecfdf5;
+  --amber: #b45309;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
   --white: #ffffff;
-  --shadow: 0 14px 38px rgba(27, 25, 70, 0.07);
-  --radius-sm: 10px;
-  --radius-md: 16px;
-  --radius-lg: 20px;
+  --shadow: 0 10px 30px rgba(17, 24, 39, 0.06);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
 }
 
 * {
@@ -71,15 +71,15 @@ textarea {
 
 .btn {
   border: 0;
-  border-radius: 11px;
-  padding: 11px 18px;
-  font-weight: 700;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
 }
 
 .btn-primary {
@@ -102,7 +102,7 @@ textarea {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: 20px;
-  box-shadow: 0 4px 18px rgba(29, 28, 60, 0.03);
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.03), 0 6px 20px rgba(17, 24, 39, 0.03);
 }
 
 @media (max-width: 850px) {
