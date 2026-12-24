@@ -191,3 +191,33 @@ export class FirebasePhoneAuthDto {
   @IsEnum([UserRole.PARENT, UserRole.TUTOR])
   role?: UserRole.PARENT | UserRole.TUTOR;
 }
+
+export class ForgotPasswordDto {
+  @IsEmail()
+  email!: string;
+
+  @IsString()
+  @Matches(/^\+91\d{10}$/, {
+    message: 'Registered mobile number must be +91 followed by 10 digits.',
+  })
+  phone!: string;
+}
+
+export class ResetPasswordDto {
+  @IsEmail()
+  email!: string;
+
+  @IsString()
+  @MinLength(6)
+  @MaxLength(6)
+  recoveryCode!: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/, {
+    message:
+      'Password must be at least 8 characters and include uppercase, lowercase, and a number.',
+  })
+  newPassword!: string;
+}
