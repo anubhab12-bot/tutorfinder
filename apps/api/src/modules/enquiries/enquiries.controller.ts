@@ -375,12 +375,75 @@ export class EnquiriesController {
     enquiry.admissionConfirmedAt = new Date();
     await enquiry.save();
 
+    let bookedNote = '';
+    const tutor = await this.tutorModel.findById(enquiry.tutorId);
+    if (tutor && tutor.batches?.length) {
+      const today = new Date().toISOString().slice(0, 10);
+      for (const batch of tutor.batches) {
+        const start = new Date(`${batch.bookingStartDate}T00:00:00.000Z`);
+        const end = new Date(start);
+        end.setMonth(end.getMonth() + 3);
+        const endStr = Number.isNaN(end.getTime()) ? '' : end.toISOString().slice(0, 10);
+        if (!endStr || today < batch.bookingStartDate || today > endStr) {
+          continue;
+        }
+
+        const alreadyBooked = (batch.bookedSeats ?? []).find(
+          (s) => s.parentUserId === enquiry.parentUserId,
+        );
+        if (alreadyBooked) {
+          bookedNote = ` Seat S${alreadyBooked.seatNumber} (${batch.batchName}) is reserved.`;
+          break;
+        }
+
+        const taken = new Set((batch.bookedSeats ?? []).map((s) => s.seatNumber));
+        const minSeat = batch.carryoverCount + 1;
+        const maxSeat = batch.carryoverCount + batch.newSeatsToAdd;
+        let nextSeat: number | null = null;
+        for (let s = minSeat; s <= maxSeat; s++) {
+          if (!taken.has(s)) {
+            nextSeat = s;
+            break;
+          }
+        }
+
+        if (nextSeat !== null) {
+          const updated = await this.tutorModel.findOneAndUpdate(
+            {
+              _id: enquiry.tutorId,
+              batches: {
+                $elemMatch: {
+                  batchId: batch.batchId,
+                  'bookedSeats.seatNumber': { $ne: nextSeat },
+                },
+              },
+            },
+            {
+              $push: {
+                'batches.$.bookedSeats': {
+                  seatNumber: nextSeat,
+                  parentUserId: enquiry.parentUserId,
+                  studentName: enquiry.parentName,
+                  bookedAt: new Date(),
+                },
+              },
+            },
+            { new: true },
+          );
+          if (updated) {
+            bookedNote = ` Seat S${nextSeat} (${batch.batchName}) has been automatically booked.`;
+            break;
+          }
+        }
+      }
+    }
+
     await this.messageModel.create({
       enquiryId: String(enquiry._id),
       senderUserId: userId,
       senderRole: req.user!.role,
       senderName: 'TutorFinder System',
-      body: 'Admission confirmed! Both parent and tutor can now share contact details for in-person classes.',
+      body: `Admission confirmed!${bookedNote} Both parent and tutor can now share contact details for in-person classes.`,
       wasMasked: false,
     });
 
