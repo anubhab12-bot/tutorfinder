@@ -310,6 +310,9 @@ interface PublicTutorApiResponse {
                         class="field"
                         placeholder="Share preferred schedule or learning goals..."
                       ></textarea>
+                      @if (form.controls.message.touched && form.controls.message.invalid) {
+                        <span class="field-err">Please write at least 2 characters.</span>
+                      }
                     </label>
                     <button type="submit" class="btn btn-primary full" [disabled]="form.invalid || sendingEnquiry()">
                       {{ sendingEnquiry() ? 'Sending...' : 'Send Enquiry' }}
@@ -365,6 +368,8 @@ interface PublicTutorApiResponse {
     .enquiry-form { display: grid; gap: 12px; margin-top: 4px; }
     .enquiry-form label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; }
     .field { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--white); color: var(--ink); }
+    .field-err { color: var(--danger); font-size: 11px; font-weight: 600; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .full { width: 100%; text-align: center; }
     .small { font-size: 12px; margin: 0; }
     .muted { color: var(--muted); }
@@ -401,7 +406,7 @@ export class TutorProfileComponent {
     subject: ['Mathematics', Validators.required],
     classLevel: ['Class 10', Validators.required],
     arrangement: [TeachingArrangement.HOME_VISIT, Validators.required],
-    message: ['', [Validators.required, Validators.minLength(5)]],
+    message: ['', [Validators.required, Validators.minLength(2)]],
   });
 
   constructor() {
