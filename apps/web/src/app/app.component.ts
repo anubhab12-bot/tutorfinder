@@ -12,7 +12,17 @@ import { NotificationItem, NotificationsStore } from './core/services/notificati
   template: `
     <header class="topbar">
       <div class="wrap nav">
-        <a routerLink="/" class="brand">Tutor<span>Finder</span></a>
+        <a routerLink="/" class="brand" (click)="closeMenu()">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" class="brand-svg">
+              <rect width="64" height="64" rx="14" fill="#1e3a8a" />
+              <path d="M16 21h18v5H27.5v20h-5.5V26H16v-5z" fill="#ffffff" />
+              <path d="M37 21h12v5h-6.5v5.5H48v4.8h-5.5V46H37V21z" fill="#ffffff" />
+              <circle cx="50" cy="16" r="4.5" fill="#10b981" />
+            </svg>
+          </span>
+          <span>Tutor<span class="brand-accent">Finder</span></span>
+        </a>
         <nav class="navlinks" aria-label="Main navigation">
           @if (!isTutor()) {
             <a routerLink="/find-tutors" routerLinkActive="active">Find Tutors</a>
@@ -199,8 +209,10 @@ import { NotificationItem, NotificationsStore } from './core/services/notificati
   styles: `
     .topbar { height: 72px; background: var(--white); border-bottom: 1px solid var(--line); display: flex; align-items: center; position: sticky; top: 0; z-index: 30; }
     .nav { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 16px; }
-    .brand { font: 800 22px 'Plus Jakarta Sans', sans-serif; letter-spacing: -0.04em; }
-    .brand span { color: var(--purple); }
+    .brand { display: inline-flex; align-items: center; gap: 9px; font: 800 21px 'Plus Jakarta Sans', sans-serif; letter-spacing: -0.04em; color: var(--ink); }
+    .brand-mark { width: 32px; height: 32px; display: inline-flex; flex-shrink: 0; }
+    .brand-svg { width: 100%; height: 100%; display: block; }
+    .brand-accent { color: var(--purple); }
     .navlinks { display: flex; gap: 24px; color: var(--muted); font-weight: 600; }
     .navlinks a.active { color: var(--purple); }
     .navright { display: flex; align-items: center; gap: 10px; }
