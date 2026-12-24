@@ -412,17 +412,35 @@ export class EnquiriesController {
     const tutor = await this.tutorModel.findById(enquiry.tutorId);
     if (tutor) {
       const today = new Date().toISOString().slice(0, 10);
-      const classKey = (enquiry.classLevel || '').toLowerCase();
+      const classKey = (enquiry.classLevel || '').trim().toLowerCase();
+      const compactClassKey = classKey.replace(/\s+/g, '');
       const batches = tutor.batches ?? [];
 
-      // Prefer a batch explicitly matching the student's classLevel (or batchName containing it)
+      const batchMatchesClass = (b: { classLevel?: string; batchName: string }) => {
+        const bLevel = (b.classLevel ?? '').trim().toLowerCase();
+        if (bLevel) {
+          return bLevel === classKey || bLevel.replace(/\s+/g, '') === compactClassKey;
+        }
+        if (!classKey) return false;
+        const nameLower = b.batchName.toLowerCase();
+        const nameCompact = nameLower.replace(/\s+/g, '');
+        return nameLower.includes(classKey) || nameCompact.includes(compactClassKey);
+      };
+
+      const batchMentionsAnyClass = (b: { classLevel?: string; batchName: string }) => {
+        if (b.classLevel?.trim()) return true;
+        return (
+          /\b(?:class|std|grade)\s*\d+\b/i.test(b.batchName) ||
+          /class\d+/i.test(b.batchName) ||
+          /\b(?:nursery|lkg|ukg|kg|jee|neet)\b/i.test(b.batchName) ||
+          /\b(?:1[0-2]|[1-9])(?:st|nd|rd|th)\b/i.test(b.batchName)
+        );
+      };
+
+      // Prefer a batch matching the student's classLevel; only fall back to truly class-agnostic batches
       const matchingBatches = [
-        ...batches.filter(
-          (b) =>
-            (b.classLevel && b.classLevel.toLowerCase() === classKey) ||
-            (classKey && b.batchName.toLowerCase().includes(classKey)),
-        ),
-        ...batches.filter((b) => !b.classLevel && !b.batchName.toLowerCase().includes('class ')),
+        ...batches.filter((b) => batchMatchesClass(b)),
+        ...batches.filter((b) => !batchMatchesClass(b) && !batchMentionsAnyClass(b)),
       ];
 
       let bookedExisting = false;
