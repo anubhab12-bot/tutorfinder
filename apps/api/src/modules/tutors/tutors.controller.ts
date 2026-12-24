@@ -59,6 +59,7 @@ import {
 import { buildDescriptiveTutorBio } from './bio-generator.util';
 import { EnquiryDocument, EnquiryEntity } from '../enquiries/enquiry.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { UserDocument, UserEntity } from '../users/user.schema';
 import { inferNextClassLevel, promoteSeatToNextClass } from './seat-promotion.util';
 import { TutorProfileDocument, TutorProfileEntity } from './tutor.schema';
 
@@ -351,6 +352,9 @@ export class TutorsController {
     @Optional()
     @InjectModel(EnquiryEntity.name)
     private readonly enquiryModel?: Model<EnquiryDocument>,
+    @Optional()
+    @InjectModel(UserEntity.name)
+    private readonly userModel?: Model<UserDocument>,
   ) {}
 
   /** Parses an optional Bearer access token without rejecting unauthenticated callers. */
@@ -1506,6 +1510,16 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     }
   }
 
+  private maskPhoneDisplay(phone?: string | null): string {
+    const clean = (phone ?? '').replace(/\s+/g, '');
+    if (!clean || clean.length < 6) return '+91 •••••• ••••';
+    const prefix = clean.startsWith('+') ? clean.slice(0, 3) : '+91';
+    const digits = clean.replace(/\D/g, '');
+    const last4 = digits.slice(-4);
+    const first2 = digits.length >= 10 ? digits.slice(-10, -8) : '';
+    return `${prefix} ${first2 || '••'}••••${last4}`;
+  }
+
   private mapPublicBatches(
     batches: TutorProfileEntity['batches'],
     callerUserId?: string,
@@ -1561,6 +1575,38 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     const caller = this.extractOptionalUser(req);
     const hidePersonal =
       caller?.role === UserRole.TUTOR && doc.userId !== caller.sub;
+
+    let contactPhone = '';
+    let contactPhoneUnlocked = false;
+    if (!hidePersonal) {
+      const tutorUser = this.userModel
+        ? await this.userModel.findById(doc.userId).select('phone').lean()
+        : null;
+      const hasSeatBooked =
+        Boolean(caller?.sub) &&
+        (doc.batches ?? []).some((b) =>
+          (b.bookedSeats ?? []).some((s) => s.parentUserId === caller!.sub),
+        );
+      const hasConfirmedAdmission =
+        Boolean(caller?.sub && this.enquiryModel) &&
+        Boolean(
+          await this.enquiryModel!.exists({
+            parentUserId: caller!.sub,
+            tutorId: String(doc._id),
+            admissionStatus: 'CONFIRMED',
+          }),
+        );
+      contactPhoneUnlocked =
+        caller?.sub === doc.userId || hasSeatBooked || hasConfirmedAdmission;
+      if (tutorUser?.phone) {
+        contactPhone = contactPhoneUnlocked
+          ? tutorUser.phone
+          : this.maskPhoneDisplay(tutorUser.phone);
+      } else if (!contactPhoneUnlocked) {
+        contactPhone = '+91 •••••• ••••';
+      }
+    }
+
     const [tLng, tLat] = doc.publicApproxLocation.coordinates;
     return {
       id: String(doc._id),
@@ -1598,6 +1644,8 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       ratingCount: doc.ratingCount,
       isAcceptingStudents: doc.isAcceptingStudents ?? true,
       phoneOptIn: hidePersonal ? false : doc.phoneOptIn,
+      contactPhone: hidePersonal ? '' : contactPhone,
+      contactPhoneUnlocked: hidePersonal ? false : contactPhoneUnlocked,
       isPeerRedacted: hidePersonal,
     };
   }

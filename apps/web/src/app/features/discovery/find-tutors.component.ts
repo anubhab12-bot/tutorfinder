@@ -240,13 +240,29 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
                     <strong class="price">₹{{ t.startingFee }}</strong>
                     <span class="muted"> / month</span>
                     <span class="score">Match {{ t.rankingScore }}/100</span>
+                    @if (auth.user()?.role !== TUTOR_ROLE) {
+                      <span class="masked-phone-pill" title="Number unlocks after confirmation or seat booking">
+                        🔒 {{ t.contactPhone || '+91 ••••••' }}
+                      </span>
+                    }
                   </div>
-                  <a
-                    [routerLink]="auth.isAuthenticated() ? ['/tutor', t.id] : ['/login']"
-                    class="btn btn-primary"
-                  >
-                    {{ auth.isAuthenticated() ? 'View Profile →' : 'Sign in to view →' }}
-                  </a>
+                  <div class="card-cta-row">
+                    <a
+                      [routerLink]="auth.isAuthenticated() ? ['/messages'] : ['/login']"
+                      class="btn btn-outline chat-icon-btn"
+                      title="Open Chat"
+                      aria-label="Chat with tutor"
+                      (click)="$event.stopPropagation()"
+                    >
+                      💬
+                    </a>
+                    <a
+                      [routerLink]="auth.isAuthenticated() ? ['/tutor', t.id] : ['/login']"
+                      class="btn btn-primary"
+                    >
+                      {{ auth.isAuthenticated() ? 'View Profile →' : 'Sign in to view →' }}
+                    </a>
+                  </div>
                 </div>
               </article>
             }
@@ -411,6 +427,9 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .row-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 12px; gap: 8px; flex-wrap: wrap; }
     .price { font: 800 18px 'Plus Jakarta Sans', sans-serif; }
     .score { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; color: var(--purple); background: var(--purple-soft); padding: 3px 7px; border-radius: 20px; }
+    .masked-phone-pill { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 700; color: var(--muted); background: #f3f4f6; padding: 3px 8px; border-radius: 20px; }
+    .card-cta-row { display: flex; align-items: center; gap: 8px; }
+    .chat-icon-btn { padding: 8px 11px; font-size: 15px; line-height: 1; }
     .side-col { position: sticky; top: 88px; display: grid; gap: 16px; }
     .map-col { padding: 14px; display: grid; gap: 10px; }
     .side-panel { padding: 16px; display: grid; gap: 14px; }
