@@ -48,6 +48,13 @@ export class AuthController {
     return this.authService.googleAuth(dto);
   }
 
+  @Post('firebase-google')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Sign in / sign up using verified Firebase Google ID token' })
+  firebaseGoogleAuth(@Body() dto: GoogleAuthDto) {
+    return this.authService.firebaseGoogleAuth(dto);
+  }
+
   @Post('mobile/request-otp')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request a hashed, expiring 6-digit OTP for mobile login' })

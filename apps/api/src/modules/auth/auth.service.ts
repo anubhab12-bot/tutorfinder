@@ -331,15 +331,25 @@ export class AuthService implements OnModuleInit {
     return certs;
   }
 
-  async firebasePhoneAuth(dto: FirebasePhoneAuthDto) {
+  private async verifyFirebaseToken(idToken: string): Promise<{
+    aud?: string;
+    iss?: string;
+    sub?: string;
+    exp?: number;
+    iat?: number;
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+    phone_number?: string;
+  }> {
     const projectId = this.config.get<string>('FIREBASE_PROJECT_ID')?.trim();
     if (!projectId) {
       throw new BadRequestException(
-        'Firebase Phone Auth is not configured on this server yet (set FIREBASE_PROJECT_ID).',
+        'Firebase Auth is not configured on this server yet (set FIREBASE_PROJECT_ID).',
       );
     }
 
-    const parts = dto.idToken.split('.');
+    const parts = idToken.split('.');
     if (parts.length !== 3) {
       throw new UnauthorizedException('Invalid Firebase ID token format.');
     }
@@ -356,6 +366,9 @@ export class AuthService implements OnModuleInit {
       sub?: string;
       exp?: number;
       iat?: number;
+      email?: string;
+      email_verified?: boolean;
+      name?: string;
       phone_number?: string;
     };
     try {
@@ -389,10 +402,52 @@ export class AuthService implements OnModuleInit {
       !payload.exp ||
       payload.exp < nowSec ||
       !payload.iat ||
-      payload.iat > nowSec + 300 ||
-      !payload.phone_number
+      payload.iat > nowSec + 300
     ) {
-      throw new UnauthorizedException('Firebase Phone token claims validation failed.');
+      throw new UnauthorizedException('Firebase token claims validation failed.');
+    }
+
+    return payload;
+  }
+
+  async firebaseGoogleAuth(dto: GoogleAuthDto) {
+    const payload = await this.verifyFirebaseToken(dto.idToken);
+    if (!payload.email || !payload.sub) {
+      throw new UnauthorizedException('Google account email is required.');
+    }
+
+    const email = payload.email.toLowerCase();
+    let user = await this.userModel
+      .findOne({ $or: [{ googleId: payload.sub }, { email }] })
+      .select('+googleId +refreshTokenHash');
+
+    if (!user) {
+      user = await this.userModel.create({
+        fullName: payload.name?.trim() || email.split('@')[0],
+        email,
+        googleId: payload.sub,
+        authProvider: 'GOOGLE',
+        passwordHash: null,
+        role: dto.role ?? UserRole.PARENT,
+        emailVerified: Boolean(payload.email_verified),
+        isActive: true,
+      });
+    } else if (!user.googleId) {
+      user.googleId = payload.sub;
+      user.emailVerified = true;
+    }
+
+    const tokens = this.issueTokens(user);
+    user.refreshTokenHash = hashToken(tokens.refreshToken);
+    await user.save();
+
+    return { user: this.sanitizeUser(user), ...tokens };
+  }
+
+  async firebasePhoneAuth(dto: FirebasePhoneAuthDto) {
+    const payload = await this.verifyFirebaseToken(dto.idToken);
+    if (!payload.phone_number) {
+      throw new UnauthorizedException('Firebase Phone token missing phone number.');
     }
 
     const phone = this.normalizePhone(payload.phone_number);

@@ -341,25 +341,37 @@ export class LoginComponent {
     });
   }
 
-  signInWithGoogle(): void {
-    const saved = this.auth.findSavedProfile(UserRole.PARENT, {
-      email: 'parent.google@example.com',
-      authProvider: 'GOOGLE',
-    });
-    const user = saved ?? {
-      id: 'google-preview-user',
-      fullName: 'Google User',
-      email: 'parent.google@example.com',
-      role: UserRole.PARENT,
-      authProvider: 'GOOGLE' as const,
-      children: [],
-    };
-    this.auth.setSession(user, 'preview-google-session');
-    if (user.children && user.children.length > 0) {
-      this.navigateParentWithSuggestions(user.children[0]);
+  async signInWithGoogle(): Promise<void> {
+    if (this.loading()) return;
+    if (!this.firebasePhone.isConfigured()) {
+      this.statusMessage.set('Google Sign-In is not configured.');
       return;
     }
-    this.router.navigateByUrl('/parent/onboarding');
+    this.loading.set(true);
+    this.statusMessage.set('');
+    try {
+      const idToken = await this.firebasePhone.signInWithGoogle();
+      const role = this.emailForm.controls.role.value;
+      this.api
+        .post<AuthResponse>('/auth/firebase-google', {
+          idToken,
+          role: role === UserRole.ADMIN ? UserRole.PARENT : role,
+        })
+        .subscribe({
+          next: (res) => this.handleAuthenticatedUser(res),
+          error: (err: { error?: { message?: string | string[] } }) => {
+            this.loading.set(false);
+            const msg = err?.error?.message;
+            this.statusMessage.set(
+              Array.isArray(msg) ? msg.join(', ') : (msg ?? 'Google Sign-In failed.'),
+            );
+          },
+        });
+    } catch (err: unknown) {
+      this.loading.set(false);
+      const msg = err instanceof Error ? err.message : 'Google Sign-In cancelled.';
+      this.statusMessage.set(msg);
+    }
   }
 
   async sendOtp(): Promise<void> {
