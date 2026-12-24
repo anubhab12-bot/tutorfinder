@@ -741,14 +741,24 @@ interface TutorMetricsApiResponse {
                                   <strong>S{{ s.seatNumber }}</strong> · {{ s.studentName }}
                                   <small class="muted">({{ s.bookedAt | date: 'mediumDate' }})</small>
                                 </span>
-                                <button
-                                  type="button"
-                                  class="release-btn"
-                                  [disabled]="releasingSeat() === s.seatNumber"
-                                  (click)="requestReleaseSeat(b.batchId, b.batchName, s.seatNumber, s.studentName)"
-                                >
-                                  {{ releasingSeat() === s.seatNumber ? '...' : 'Release' }}
-                                </button>
+                                <div class="roster-actions">
+                                  <button
+                                    type="button"
+                                    class="promote-btn"
+                                    [disabled]="promotingSeat() !== null || releasingSeat() !== null"
+                                    (click)="requestPromoteSeat(b, s.seatNumber, s.studentName)"
+                                  >
+                                    Promote
+                                  </button>
+                                  <button
+                                    type="button"
+                                    class="release-btn"
+                                    [disabled]="releasingSeat() === s.seatNumber"
+                                    (click)="requestReleaseSeat(b.batchId, b.batchName, s.seatNumber, s.studentName)"
+                                  >
+                                    {{ releasingSeat() === s.seatNumber ? '...' : 'Release' }}
+                                  </button>
+                                </div>
                               </div>
                             }
                           }
@@ -883,6 +893,55 @@ interface TutorMetricsApiResponse {
           </div>
         </div>
       }
+
+      @if (pendingPromote(); as promo) {
+        <div
+          class="confirm-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="promote-dialog-title"
+          (click)="pendingPromote.set(null)"
+        >
+          <div class="confirm-card" (click)="$event.stopPropagation()">
+            <h3 id="promote-dialog-title">Promote &amp; Carry Over Student</h3>
+            <p class="muted small">
+              Move <strong>{{ promo.studentName }}</strong> (Seat S{{ promo.seatNumber }}) from
+              <strong>{{ promo.fromBatchName }}</strong> into the promoted class batch. Their old
+              seat will be freed and the parent will be notified.
+            </p>
+            <label class="promote-field">
+              <span>Promoted Class</span>
+              <select
+                class="field"
+                [value]="promoTargetClass()"
+                (change)="promoTargetClass.set($any($event.target).value)"
+              >
+                @for (c of promoteClassOptions; track c) {
+                  <option [value]="c">{{ c }}</option>
+                }
+              </select>
+            </label>
+            <div class="confirm-actions">
+              <button
+                type="button"
+                class="btn btn-outline"
+                [disabled]="promotingSeat() !== null"
+                (click)="pendingPromote.set(null)"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary"
+                [disabled]="promotingSeat() !== null"
+                (click)="confirmPromoteSeat()"
+              >
+                {{ promotingSeat() !== null ? 'Promoting...' : 'Confirm Carry Over' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </section>
   `,
   styles: `
@@ -992,6 +1051,9 @@ interface TutorMetricsApiResponse {
     .roster-box, .announce-box { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 12px; display: grid; gap: 8px; font-size: 12px; }
     .roster-head { display: flex; justify-content: space-between; align-items: center; }
     .roster-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; background: var(--white); border: 1px solid var(--line); border-radius: 8px; }
+    .roster-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .promote-btn { border: 1px solid #c7d2fe; background: #eef2ff; color: var(--purple); border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .promote-field { display: grid; gap: 6px; font-size: 12px; font-weight: 700; }
     .release-btn { border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
     .confirm-backdrop { position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); display: grid; place-items: center; padding: 16px; }
     .confirm-card { width: 100%; max-width: 420px; background: var(--white); border-radius: 16px; padding: 20px; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22); display: grid; gap: 12px; border: 1px solid var(--line); }
@@ -1066,12 +1128,37 @@ export class TutorProfileComponent {
   readonly metrics = signal<TutorMetricsApiResponse | null>(null);
   readonly togglingAccepting = signal(false);
   readonly releasingSeat = signal<number | null>(null);
+  readonly promotingSeat = signal<number | null>(null);
   readonly pendingRelease = signal<{
     batchId: string;
     batchName: string;
     seatNumber: number;
     studentName: string;
   } | null>(null);
+  readonly pendingPromote = signal<{
+    fromBatchId: string;
+    fromBatchName: string;
+    seatNumber: number;
+    studentName: string;
+  } | null>(null);
+  readonly promoTargetClass = signal('Class 12');
+  readonly promoteClassOptions = [
+    'LKG',
+    'UKG',
+    'Class 1',
+    'Class 2',
+    'Class 3',
+    'Class 4',
+    'Class 5',
+    'Class 6',
+    'Class 7',
+    'Class 8',
+    'Class 9',
+    'Class 10',
+    'Class 11',
+    'Class 12',
+    'Competitive / UG',
+  ];
   readonly batchNoticeText = signal('');
   readonly sendingNotice = signal(false);
   readonly noticeStatus = signal('');
@@ -1553,6 +1640,68 @@ export class TutorProfileComponent {
           this.tutor.set({ ...t, isAcceptingStudents: res.isAcceptingStudents });
         },
         error: () => this.togglingAccepting.set(false),
+      });
+  }
+
+  requestPromoteSeat(
+    batch: TutorBatchView,
+    seatNumber: number,
+    studentName: string,
+  ): void {
+    if (this.promotingSeat() !== null) return;
+    const src = `${batch.classLevel ?? ''} ${batch.batchName}`;
+    const numMatch = src.match(/\b(?:class|std|grade)?\s*(1[0-2]|[1-9])\b/i)
+      ?? src.match(/\bclass(1[0-2]|[1-9])\b/i);
+    let nextClass = 'Class 12';
+    if (numMatch?.[1]) {
+      const n = Number(numMatch[1]);
+      nextClass = n < 12 ? `Class ${n + 1}` : 'Competitive / UG';
+    } else if (/\bukg\b/i.test(src)) {
+      nextClass = 'Class 1';
+    } else if (/\blkg\b/i.test(src)) {
+      nextClass = 'UKG';
+    }
+    this.promoTargetClass.set(nextClass);
+    this.pendingPromote.set({
+      fromBatchId: batch.batchId,
+      fromBatchName: batch.batchName,
+      seatNumber,
+      studentName,
+    });
+  }
+
+  confirmPromoteSeat(): void {
+    const promo = this.pendingPromote();
+    const t = this.tutor();
+    if (!promo || !t || this.promotingSeat() !== null) return;
+    this.promotingSeat.set(promo.seatNumber);
+    this.api
+      .post<{
+        batches: TutorBatchView[];
+        promotion: {
+          studentName: string;
+          targetBatchName: string;
+          assignedSeatNumber: number;
+          nextClassLevel: string;
+        };
+      }>(
+        `/tutors/batches/${promo.fromBatchId}/seats/${promo.seatNumber}/promote`,
+        { targetClassLevel: this.promoTargetClass() },
+      )
+      .subscribe({
+        next: (res) => {
+          this.promotingSeat.set(null);
+          this.pendingPromote.set(null);
+          this.tutor.set({ ...t, batches: res.batches });
+          this.loadMetrics();
+          this.bookingMessage.set(
+            `${res.promotion.studentName} promoted to ${res.promotion.targetBatchName} (Seat S${res.promotion.assignedSeatNumber}).`,
+          );
+        },
+        error: () => {
+          this.promotingSeat.set(null);
+          this.pendingPromote.set(null);
+        },
       });
   }
 
