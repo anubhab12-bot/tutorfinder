@@ -267,45 +267,8 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
                 </label>
               </div>
 
-              <div class="group-box batch-setup">
-                <span class="label-title">Initial Batch &amp; Seat Booking Setup (admission open for first 3 months · students join from start date)</span>
-                <div class="two-col">
-                  <label>
-                    <span>Batch name</span>
-                    <input formControlName="batchName" class="field" placeholder="e.g. Evening Class 10 Batch" />
-                  </label>
-                  <label>
-                    <span>Classes per week</span>
-                    <select formControlName="daysPerWeek" class="field">
-                      <option [value]="1">1 day / week</option>
-                      <option [value]="2">2 days / week</option>
-                      <option [value]="3">3 days / week</option>
-                      <option [value]="4">4 days / week</option>
-                      <option [value]="5">5 days / week</option>
-                      <option [value]="6">6 days / week</option>
-                    </select>
-                  </label>
-                </div>
-                <div class="two-col">
-                  <label>
-                    <span>Schedule days &amp; time</span>
-                    <input formControlName="scheduleDays" class="field" placeholder="e.g. Mon, Thu · 6:00 PM" />
-                  </label>
-                  <label>
-                    <span>Seat booking start date</span>
-                    <input type="date" formControlName="bookingStartDate" class="field" />
-                  </label>
-                </div>
-                <div class="two-col">
-                  <label>
-                    <span>Existing carryover students (blocked seats)</span>
-                    <input type="number" formControlName="carryoverCount" min="0" max="200" class="field" />
-                  </label>
-                  <label>
-                    <span>New seats to open for booking</span>
-                    <input type="number" formControlName="newSeatsToAdd" min="0" max="200" class="field" />
-                  </label>
-                </div>
+              <div class="notice">
+                <strong>Batch timings &amp; seats:</strong> You will set your exact batch days, timings, and open seats from your <strong>Tutor Profile</strong> when creating seats.
               </div>
             } @else if (step() === 3) {
               <h2>3. Teaching location &amp; service radius</h2>
@@ -984,16 +947,6 @@ export class TutorOnboardingComponent {
         longitude: this.coords().lng,
         serviceRadiusKm: Math.min(Math.max(Number(v.radiusKm) || 5, 1), 30),
         phoneOptIn: false,
-        batches: [
-          {
-            batchName: v.batchName.trim() || 'Regular Tuition Batch',
-            daysPerWeek: Number(v.daysPerWeek) || 2,
-            scheduleDays: v.scheduleDays.trim() || v.availableTimeSlot,
-            bookingStartDate: v.bookingStartDate || new Date().toISOString().slice(0, 10),
-            carryoverCount: Math.max(0, Number(v.carryoverCount) || 0),
-            newSeatsToAdd: Math.max(0, Number(v.newSeatsToAdd) || 0),
-          },
-        ],
       })
       .subscribe({
         next: (profile) => {

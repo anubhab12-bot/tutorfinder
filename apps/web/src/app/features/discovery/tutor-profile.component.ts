@@ -403,7 +403,7 @@ interface PublicTutorApiResponse {
                   </div>
                   <div class="two-col">
                     <label>
-                      <span>Schedule days &amp; time</span>
+                      <span>Batch days &amp; time</span>
                       <input formControlName="scheduleDays" class="field" placeholder="e.g. Mon, Thu · 6:00 PM" />
                     </label>
                     <label>
