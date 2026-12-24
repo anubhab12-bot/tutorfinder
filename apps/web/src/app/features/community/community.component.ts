@@ -708,7 +708,11 @@ export class CommunityComponent implements OnInit, OnDestroy {
     if (!id) return;
     const tutor = this.catalog.tutors().find((t) => t.id === id);
     if (tutor) {
-      this.insertTokenInPost(`@everyone Check out ${tutor.displayName}: /tutor/${tutor.id} #Referral`);
+      const subjects = tutor.subjects.slice(0, 3).join(', ') || 'core subjects';
+      const classes = tutor.classes.slice(0, 3).join(', ') || 'school classes';
+      this.insertTokenInPost(
+        `Sharing a tutor option nearby: ${tutor.displayName} (${subjects} · ${classes} · ${tutor.yearsExperience} yrs exp · ₹${tutor.startingFee}/mo). Profile: /tutor/${tutor.id} #Referral`,
+      );
     }
     select.value = '';
   }
