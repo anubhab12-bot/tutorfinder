@@ -783,11 +783,54 @@ interface TutorMetricsApiResponse {
               <div class="map-box">
                 <tf-nearby-tutors-map
                   [tutors]="[t]"
-                  [centerLat]="t.lat"
-                  [centerLng]="t.lng"
+                  [centerLat]="viewerCoords()?.lat ?? t.lat"
+                  [centerLng]="viewerCoords()?.lng ?? t.lng"
                   [selectedId]="t.id"
                   [height]="240"
+                  (centerChanged)="onViewerLocationChanged($event)"
                 />
+              </div>
+
+              <div class="travel-box">
+                <div class="travel-head">
+                  <div>
+                    <strong>Distance from your location</strong>
+                    <p class="muted small">
+                      {{
+                        viewerDistanceKm() !== null
+                          ? viewerDistanceKm() + ' km away (approx.)'
+                          : 'Detect or tap ◎ on map to calculate distance'
+                      }}
+                    </p>
+                  </div>
+                  <button type="button" class="btn btn-outline travel-loc-btn" (click)="detectViewerLocation()">
+                    {{ viewerCoords() ? 'Update Location' : 'Detect Distance' }}
+                  </button>
+                </div>
+
+                @if (viewerDistanceKm() !== null) {
+                  <div class="travel-modes" role="tablist" aria-label="Travel modes">
+                    @for (mode of travelModes; track mode.id) {
+                      <button
+                        type="button"
+                        class="travel-mode-btn"
+                        [class.active]="selectedTravelMode() === mode.id"
+                        (click)="selectedTravelMode.set(mode.id)"
+                      >
+                        <span class="tm-label">{{ mode.label }}</span>
+                        <strong>{{ estimateEta(viewerDistanceKm()!, mode.speedKmh) }}</strong>
+                      </button>
+                    }
+                  </div>
+                  <a
+                    [href]="googleMapsDirectionsUrl(t)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn-outline full travel-gmaps-link"
+                  >
+                    Open Route in Google Maps →
+                  </a>
+                }
               </div>
             </article>
           </aside>
@@ -838,6 +881,14 @@ interface TutorMetricsApiResponse {
     .fee-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
     .fee-amt { font-size: 22px; color: var(--purple); }
     .map-box { margin-top: 10px; }
+    .travel-box { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+    .travel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+    .travel-loc-btn { padding: 6px 10px; font-size: 11px; }
+    .travel-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .travel-mode-btn { text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+    .travel-mode-btn.active { background: var(--purple-soft); border-color: #c7d2fe; color: var(--purple); }
+    .tm-label { font-weight: 600; }
+    .travel-gmaps-link { font-size: 12px; padding: 8px 12px; }
     .batch-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
     .batch-head h2 { margin-bottom: 4px; }
     .batch-editor { border: 1px solid #d9d5ff; background: var(--purple-soft); border-radius: 14px; padding: 14px; display: grid; gap: 10px; margin-bottom: 16px; }
@@ -964,6 +1015,24 @@ export class TutorProfileComponent {
   readonly noticeStatus = signal('');
   readonly joiningWaitlist = signal(false);
   readonly joinedWaitlistBatchId = signal<string | null>(null);
+  readonly travelModes = [
+    { id: 'bike', label: 'Bike', speedKmh: 26, gmaps: 'two-wheeler' },
+    { id: 'car', label: 'Four-Wheeler', speedKmh: 22, gmaps: 'driving' },
+    { id: 'bus', label: 'Bus', speedKmh: 16, gmaps: 'transit' },
+    { id: 'train', label: 'Train / Metro', speedKmh: 32, gmaps: 'transit' },
+  ] as const;
+  readonly selectedTravelMode = signal<'bike' | 'car' | 'bus' | 'train'>('bike');
+  readonly viewerCoords = signal<{ lat: number; lng: number } | null>(
+    this.auth.user()?.defaultLat != null && this.auth.user()?.defaultLng != null
+      ? { lat: this.auth.user()!.defaultLat!, lng: this.auth.user()!.defaultLng! }
+      : null,
+  );
+  readonly viewerDistanceKm = computed(() => {
+    const t = this.tutor();
+    const v = this.viewerCoords();
+    if (!t || !v) return null;
+    return this.catalog.haversineKm(v.lat, v.lng, t.lat, t.lng);
+  });
   readonly isOwnProfile = computed(() => {
     const user = this.auth.user();
     const id = this.route.snapshot.paramMap.get('id') ?? '';
@@ -1438,6 +1507,36 @@ export class TutorProfileComponent {
         },
         error: () => this.joiningWaitlist.set(false),
       });
+  }
+
+  onViewerLocationChanged(coords: { lat: number; lng: number }): void {
+    this.viewerCoords.set(coords);
+  }
+
+  detectViewerLocation(): void {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      this.viewerCoords.set(coords);
+      this.auth.updateUserLocation(coords.lat, coords.lng);
+    });
+  }
+
+  estimateEta(distanceKm: number, speedKmh: number): string {
+    const mins = Math.max(2, Math.round((distanceKm / speedKmh) * 60) + 2);
+    if (mins < 60) return `~${mins} min`;
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return rem ? `~${hrs}h ${rem}m` : `~${hrs}h`;
+  }
+
+  googleMapsDirectionsUrl(t: TutorCard): string {
+    const mode =
+      this.travelModes.find((m) => m.id === this.selectedTravelMode())?.gmaps ??
+      'driving';
+    const v = this.viewerCoords();
+    const originPart = v ? `&origin=${v.lat},${v.lng}` : '';
+    return `https://www.google.com/maps/dir/?api=1${originPart}&destination=${t.lat},${t.lng}&travelmode=${mode}`;
   }
 
   submitEnquiry(): void {
