@@ -13,6 +13,12 @@ export class EnquiryEntity {
   @Prop({ required: true, index: true })
   tutorUserId!: string;
 
+  @Prop({ default: 'Parent' })
+  parentName!: string;
+
+  @Prop({ default: 'Tutor' })
+  tutorName!: string;
+
   @Prop({ required: true })
   subject!: string;
 
@@ -42,12 +48,44 @@ export class EnquiryEntity {
 
   @Prop({ default: '' })
   tutorResponse!: string;
+
+  @Prop({ enum: ['ENQUIRY', 'CONFIRMED'], default: 'ENQUIRY', index: true })
+  admissionStatus!: 'ENQUIRY' | 'CONFIRMED';
+
+  @Prop({ type: Date, default: null })
+  admissionConfirmedAt?: Date | null;
 }
 
 export type EnquiryDocument = EnquiryEntity & Document;
 export const EnquirySchema = SchemaFactory.createForClass(EnquiryEntity);
 EnquirySchema.index({ parentUserId: 1, createdAt: -1 });
 EnquirySchema.index({ tutorUserId: 1, status: 1, createdAt: -1 });
+
+@Schema({ collection: 'enquiry_messages', timestamps: true })
+export class EnquiryMessageEntity {
+  @Prop({ required: true, index: true })
+  enquiryId!: string;
+
+  @Prop({ required: true })
+  senderUserId!: string;
+
+  @Prop({ required: true })
+  senderRole!: string;
+
+  @Prop({ required: true })
+  senderName!: string;
+
+  @Prop({ required: true, maxlength: 1500 })
+  body!: string;
+
+  @Prop({ default: false })
+  wasMasked!: boolean;
+}
+
+export type EnquiryMessageDocument = EnquiryMessageEntity & Document;
+export const EnquiryMessageSchema =
+  SchemaFactory.createForClass(EnquiryMessageEntity);
+EnquiryMessageSchema.index({ enquiryId: 1, createdAt: 1 });
 
 @Schema({ collection: 'audit_logs', timestamps: true })
 export class AuditLogEntity {

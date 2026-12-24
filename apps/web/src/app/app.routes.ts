@@ -78,6 +78,14 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'messages',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/enquiries/enquiries-chat.component').then(
+        (m) => m.EnquiriesChatComponent,
+      ),
+  },
+  {
     path: 'admin',
     canActivate: [authGuard],
     loadComponent: () =>
