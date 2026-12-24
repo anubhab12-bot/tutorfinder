@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   NotFoundException,
@@ -56,6 +57,7 @@ import {
   haversineDistanceKm,
 } from '../discovery/ranking.util';
 import { buildDescriptiveTutorBio } from './bio-generator.util';
+import { EnquiryDocument, EnquiryEntity } from '../enquiries/enquiry.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { TutorProfileDocument, TutorProfileEntity } from './tutor.schema';
 
@@ -112,6 +114,18 @@ class BookSeatDto {
   @IsString()
   @MaxLength(80)
   studentName?: string;
+}
+
+class AcceptingStudentsDto {
+  @IsBoolean()
+  isAcceptingStudents!: boolean;
+}
+
+class BatchAnnouncementDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(400)
+  message!: string;
 }
 
 class UpsertTutorProfileDto {
@@ -318,6 +332,9 @@ export class TutorsController {
     private readonly config: ConfigService,
     @Optional()
     private readonly notifications?: NotificationsService,
+    @Optional()
+    @InjectModel(EnquiryEntity.name)
+    private readonly enquiryModel?: Model<EnquiryDocument>,
   ) {}
 
   /** Parses an optional Bearer access token without rejecting unauthenticated callers. */
@@ -680,6 +697,80 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     return profile;
   }
 
+  @Get('me/metrics')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.TUTOR)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get private summary metrics & batch roster for authenticated tutor' })
+  async getMyMetrics(@Req() req: AuthenticatedRequest) {
+    const profile = await this.tutorModel.findOne({ userId: req.user!.sub }).lean();
+    if (!profile) {
+      throw new NotFoundException('Tutor profile not yet created.');
+    }
+    const enquiries = this.enquiryModel
+      ? await this.enquiryModel.find({ tutorUserId: req.user!.sub }).lean()
+      : [];
+    const pendingEnquiries = enquiries.filter(
+      (e) => e.admissionStatus !== 'CONFIRMED',
+    ).length;
+    const confirmedStudents = enquiries.filter(
+      (e) => e.admissionStatus === 'CONFIRMED',
+    ).length;
+
+    let totalSeats = 0;
+    let filledSeats = 0;
+    const batchesRoster = (profile.batches ?? []).map((b) => {
+      const batchTotal = b.carryoverCount + b.newSeatsToAdd;
+      const booked = b.bookedSeats ?? [];
+      totalSeats += batchTotal;
+      filledSeats += b.carryoverCount + booked.length;
+      return {
+        batchId: b.batchId,
+        batchName: b.batchName,
+        carryoverCount: b.carryoverCount,
+        newSeatsToAdd: b.newSeatsToAdd,
+        waitlistCount: b.waitlistUserIds?.length ?? 0,
+        bookedSeats: booked.map((s) => ({
+          seatNumber: s.seatNumber,
+          parentUserId: s.parentUserId,
+          studentName: s.studentName || 'Student',
+          bookedAt: s.bookedAt,
+        })),
+      };
+    });
+
+    const baseFee = profile.fees?.find((f) => f.isActive)?.amount ?? profile.fees?.[0]?.amount ?? 0;
+    return {
+      isAcceptingStudents: profile.isAcceptingStudents ?? true,
+      pendingEnquiries,
+      confirmedStudents,
+      totalSeats,
+      filledSeats,
+      estimatedMonthlyTotal: filledSeats * baseFee,
+      batchesRoster,
+    };
+  }
+
+  @Patch('accepting-students')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.TUTOR)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Pause or resume accepting new student enquiries' })
+  async setAcceptingStudents(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: AcceptingStudentsDto,
+  ) {
+    const profile = await this.tutorModel.findOneAndUpdate(
+      { userId: req.user!.sub },
+      { $set: { isAcceptingStudents: dto.isAcceptingStudents } },
+      { new: true },
+    );
+    if (!profile) {
+      throw new NotFoundException('Tutor profile not found.');
+    }
+    return { isAcceptingStudents: profile.isAcceptingStudents };
+  }
+
   @Post('fees')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.TUTOR)
@@ -776,6 +867,8 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       parentUserIds: string[];
     } | null = null;
 
+    let openedWaitlist: { batchName: string; userIds: string[] } | null = null;
+
     if (idx >= 0) {
       const existing = profile.batches[idx];
       const nextTuitionDate = dto.tuitionStartDate?.trim() ?? '';
@@ -787,6 +880,16 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
             new Set((existing.bookedSeats ?? []).map((s) => s.parentUserId)),
           ),
         };
+      }
+      const prevAvail = Math.max(0, existing.newSeatsToAdd - (existing.bookedSeats?.length ?? 0));
+      const nextAvail = Math.max(0, dto.newSeatsToAdd - (existing.bookedSeats?.length ?? 0));
+      if (prevAvail === 0 && nextAvail > 0 && (existing.waitlistUserIds?.length ?? 0) > 0) {
+        openedWaitlist = {
+          batchName: dto.batchName.trim(),
+          userIds: [...(existing.waitlistUserIds ?? [])],
+        };
+        existing.waitlistUserIds = [];
+        existing.milestoneFullNotified = false;
       }
       existing.batchName = dto.batchName.trim();
       existing.daysPerWeek = dto.daysPerWeek;
@@ -807,6 +910,8 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
         carryoverCount: dto.carryoverCount,
         newSeatsToAdd: dto.newSeatsToAdd,
         bookedSeats: [],
+        announcements: [],
+        waitlistUserIds: [],
       });
     }
 
@@ -829,7 +934,136 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       );
     }
 
+    if (openedWaitlist && this.notifications) {
+      await Promise.all(
+        openedWaitlist.userIds.map((pId) =>
+          this.notifications!.notifyUser(pId, {
+            type: 'WAITLIST_SEAT_OPEN',
+            title: `Seat opened in ${openedWaitlist!.batchName}`,
+            body: `${profile.displayName} added new seats in ${openedWaitlist!.batchName}. Book now before it fills!`,
+            link: `/tutor/${String(profile._id)}`,
+          }),
+        ),
+      );
+    }
+
     return this.mapPublicBatches(profile.batches);
+  }
+
+  @Delete('batches/:batchId/seats/:seatNumber')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.TUTOR)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Release a booked seat from a tutor batch' })
+  async releaseSeat(
+    @Req() req: AuthenticatedRequest,
+    @Param('batchId') batchId: string,
+    @Param('seatNumber') seatNumberStr: string,
+  ) {
+    const seatNumber = Number(seatNumberStr);
+    const profile = await this.tutorModel.findOne({ userId: req.user!.sub });
+    if (!profile) throw new NotFoundException('Tutor profile not found.');
+
+    const batch = profile.batches.find((b) => b.batchId === batchId);
+    if (!batch) throw new NotFoundException('Batch not found.');
+
+    const target = (batch.bookedSeats ?? []).find((s) => s.seatNumber === seatNumber);
+    if (!target) throw new NotFoundException('Booked seat not found.');
+
+    batch.bookedSeats = (batch.bookedSeats ?? []).filter((s) => s.seatNumber !== seatNumber);
+    batch.milestoneFullNotified = false;
+    const waitlist = [...(batch.waitlistUserIds ?? [])];
+    batch.waitlistUserIds = [];
+    await profile.save();
+
+    if (this.notifications) {
+      await this.notifications.notifyUser(target.parentUserId, {
+        type: 'SEAT_BOOKED',
+        title: `Seat S${seatNumber} released in ${batch.batchName}`,
+        body: `${profile.displayName} released Seat S${seatNumber} in ${batch.batchName}.`,
+        link: `/tutor/${String(profile._id)}`,
+      });
+      await Promise.all(
+        waitlist.map((pId) =>
+          this.notifications!.notifyUser(pId, {
+            type: 'WAITLIST_SEAT_OPEN',
+            title: `Seat opened in ${batch.batchName}`,
+            body: `A seat just opened in ${profile.displayName}'s ${batch.batchName}. Book now!`,
+            link: `/tutor/${String(profile._id)}`,
+          }),
+        ),
+      );
+    }
+
+    return this.mapPublicBatches(profile.batches);
+  }
+
+  @Post('batches/:batchId/announce')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.TUTOR)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Send class update or reschedule notice to enrolled parents' })
+  async announceBatch(
+    @Req() req: AuthenticatedRequest,
+    @Param('batchId') batchId: string,
+    @Body() dto: BatchAnnouncementDto,
+  ) {
+    const profile = await this.tutorModel.findOne({ userId: req.user!.sub });
+    if (!profile) throw new NotFoundException('Tutor profile not found.');
+    const batch = profile.batches.find((b) => b.batchId === batchId);
+    if (!batch) throw new NotFoundException('Batch not found.');
+
+    const entry = {
+      id: randomUUID(),
+      message: dto.message.trim(),
+      createdAt: new Date(),
+    };
+    batch.announcements = [entry, ...(batch.announcements ?? [])].slice(0, 15);
+    await profile.save();
+
+    const parentIds = Array.from(
+      new Set((batch.bookedSeats ?? []).map((s) => s.parentUserId)),
+    );
+    if (this.notifications && parentIds.length > 0) {
+      await Promise.all(
+        parentIds.map((pId) =>
+          this.notifications!.notifyUser(pId, {
+            type: 'BATCH_ANNOUNCEMENT',
+            title: `${batch.batchName}: Class Notice`,
+            body: `${profile.displayName}: ${entry.message}`,
+            link: `/tutor/${String(profile._id)}`,
+          }),
+        ),
+      );
+    }
+
+    return {
+      notifiedCount: parentIds.length,
+      batches: this.mapPublicBatches(profile.batches),
+    };
+  }
+
+  @Post(':id/batches/:batchId/waitlist')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.PARENT)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Join waitlist for a full batch to be notified when a seat opens' })
+  async joinWaitlist(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Param('batchId') batchId: string,
+  ) {
+    const profile = await this.tutorModel.findOneAndUpdate(
+      { _id: id, 'batches.batchId': batchId },
+      { $addToSet: { 'batches.$.waitlistUserIds': req.user!.sub } },
+      { new: true },
+    );
+    if (!profile) throw new NotFoundException('Batch not found.');
+    const batch = profile.batches.find((b) => b.batchId === batchId);
+    return {
+      joined: true,
+      waitlistCount: batch?.waitlistUserIds?.length ?? 0,
+    };
   }
 
   @Post(':id/batches/:batchId/book')
@@ -947,6 +1181,8 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
         carryoverCount: b.carryoverCount,
         newSeatsToAdd: b.newSeatsToAdd,
         bookedSeatNumbers: (b.bookedSeats ?? []).map((s) => s.seatNumber),
+        announcements: (b.announcements ?? []).slice(0, 5),
+        waitlistCount: b.waitlistUserIds?.length ?? 0,
       };
     });
   }
@@ -1000,6 +1236,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
         'Identity and qualification documents reviewed by TutorFinder. Does not constitute a criminal background check or guarantee of academic outcomes.',
       ratingAverage: doc.ratingCount >= 3 ? doc.ratingAverage : null,
       ratingCount: doc.ratingCount,
+      isAcceptingStudents: doc.isAcceptingStudents ?? true,
       phoneOptIn: hidePersonal ? false : doc.phoneOptIn,
       isPeerRedacted: hidePersonal,
     };

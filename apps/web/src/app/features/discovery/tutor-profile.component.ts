@@ -49,6 +49,29 @@ interface PublicTutorApiResponse {
   availableDays: string[];
   ratingAverage: number | null;
   ratingCount: number;
+  isAcceptingStudents?: boolean;
+}
+
+interface TutorMetricsApiResponse {
+  isAcceptingStudents: boolean;
+  pendingEnquiries: number;
+  confirmedStudents: number;
+  totalSeats: number;
+  filledSeats: number;
+  estimatedMonthlyTotal: number;
+  batchesRoster: {
+    batchId: string;
+    batchName: string;
+    carryoverCount: number;
+    newSeatsToAdd: number;
+    waitlistCount: number;
+    bookedSeats: {
+      seatNumber: number;
+      parentUserId: string;
+      studentName: string;
+      bookedAt: string;
+    }[];
+  }[];
 }
 
 @Component({
@@ -306,12 +329,45 @@ interface PublicTutorApiResponse {
             @if (isOwnProfile()) {
               <div class="card sticky">
                 <span class="owner-badge">Your Live Public Profile</span>
-                <h3>How parents see you</h3>
-                <p class="muted small">
-                  Your profile is approved and discoverable to nearby parents. Parents use the
-                  <strong>Send Enquiry</strong> panel here to message you without exposing your phone
-                  or exact address.
-                </p>
+                <h3>Tutor Workspace &amp; Summary</h3>
+                @if (metrics(); as m) {
+                  <div class="metrics-mini">
+                    <div class="m-box">
+                      <span>Pending</span>
+                      <strong>{{ m.pendingEnquiries }}</strong>
+                    </div>
+                    <div class="m-box">
+                      <span>Confirmed</span>
+                      <strong>{{ m.confirmedStudents }}</strong>
+                    </div>
+                    <div class="m-box">
+                      <span>Seats</span>
+                      <strong>{{ m.filledSeats }} / {{ m.totalSeats }}</strong>
+                    </div>
+                    <div class="m-box">
+                      <span>Est. Monthly</span>
+                      <strong>₹{{ m.estimatedMonthlyTotal }}</strong>
+                    </div>
+                  </div>
+                }
+                <div class="accepting-row">
+                  <div>
+                    <strong>Accepting New Students</strong>
+                    <p class="muted small">
+                      {{ t.isAcceptingStudents !== false ? 'Guardians can send new enquiries' : 'Paused for new enquiries' }}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn"
+                    [class.btn-primary]="t.isAcceptingStudents === false"
+                    [class.btn-outline]="t.isAcceptingStudents !== false"
+                    [disabled]="togglingAccepting()"
+                    (click)="toggleAcceptingStudents()"
+                  >
+                    {{ t.isAcceptingStudents !== false ? 'Pause' : 'Resume' }}
+                  </button>
+                </div>
                 <div class="owner-actions">
                   <a routerLink="/messages" class="btn btn-primary full">Enquiries &amp; Admission Chat</a>
                   <a routerLink="/tutor/onboarding" class="btn btn-outline full">Edit Profile Details</a>
@@ -342,6 +398,13 @@ interface PublicTutorApiResponse {
                   address stay private until you choose to connect.
                 </p>
 
+                @if (t.isAcceptingStudents === false) {
+                  <tf-state-banner
+                    kind="empty"
+                    title="Admissions Paused"
+                    message="This tutor is currently not accepting new enquiries or bookings."
+                  />
+                } @else {
                 @if (enquiryError()) {
                   <tf-state-banner kind="error" title="Could not send enquiry" [message]="enquiryError()" />
                 }
@@ -404,6 +467,7 @@ interface PublicTutorApiResponse {
                       {{ sendingEnquiry() ? 'Sending...' : 'Send Enquiry' }}
                     </button>
                   </form>
+                }
                 }
               </div>
             }
@@ -534,7 +598,25 @@ interface PublicTutorApiResponse {
 
                   @if (availableSeatCount(b) === 0) {
                     <div class="batch-full-banner">
-                      <strong>This batch is full.</strong> All seats have been booked. Please select another batch or send an enquiry to join the waitlist.
+                      <strong>This batch is full.</strong> All seats have been booked.
+                      @if (!isOwnProfile() && t.isAcceptingStudents !== false) {
+                        <div class="waitlist-row">
+                          <button
+                            type="button"
+                            class="btn btn-outline"
+                            [disabled]="joiningWaitlist() || joinedWaitlistBatchId() === b.batchId"
+                            (click)="joinBatchWaitlist(b.batchId)"
+                          >
+                            {{
+                              joinedWaitlistBatchId() === b.batchId
+                                ? 'On Waitlist — You will be notified ✓'
+                                : joiningWaitlist()
+                                  ? 'Joining...'
+                                  : 'Notify Me When Seat Opens'
+                            }}
+                          </button>
+                        </div>
+                      }
                     </div>
                   }
 
@@ -557,7 +639,7 @@ interface PublicTutorApiResponse {
                           [class.booked]="seat.state === 'booked'"
                           [class.selected]="selectedSeat() === seat.num"
                           [class.available]="seat.state === 'available'"
-                          [disabled]="seat.state !== 'available' || isOwnProfile() || !isBatchWindowOpen(b)"
+                          [disabled]="seat.state !== 'available' || isOwnProfile() || !isBatchWindowOpen(b) || t.isAcceptingStudents === false"
                           [title]="
                             seat.state === 'blocked'
                               ? 'Carryover student (blocked)'
@@ -604,6 +686,77 @@ interface PublicTutorApiResponse {
                       >
                         {{ bookingSeat() ? 'Booking...' : 'Book Seat S' + sNum }}
                       </button>
+                    </div>
+                  }
+
+                  @if (b.announcements?.length) {
+                    <div class="batch-notices">
+                      <strong>Batch Updates</strong>
+                      @for (an of b.announcements!; track an.id) {
+                        <div class="notice-item">
+                          <p>{{ an.message }}</p>
+                          <span class="muted small">{{ an.createdAt | date: 'mediumDate' }}</span>
+                        </div>
+                      }
+                    </div>
+                  }
+
+                  @if (isOwnProfile()) {
+                    <div class="tutor-batch-tools">
+                      <div class="roster-box">
+                        <div class="roster-head">
+                          <strong>Booked Seat Roster</strong>
+                          @if (b.waitlistCount) {
+                            <span class="muted small">{{ b.waitlistCount }} on waitlist</span>
+                          }
+                        </div>
+                        @if (activeBatchRoster(b.batchId); as roster) {
+                          @if (roster.bookedSeats.length === 0) {
+                            <p class="muted small">No online seats booked yet.</p>
+                          } @else {
+                            @for (s of roster.bookedSeats; track s.seatNumber) {
+                              <div class="roster-row">
+                                <span>
+                                  <strong>S{{ s.seatNumber }}</strong> · {{ s.studentName }}
+                                  <small class="muted">({{ s.bookedAt | date: 'mediumDate' }})</small>
+                                </span>
+                                <button
+                                  type="button"
+                                  class="release-btn"
+                                  [disabled]="releasingSeat() === s.seatNumber"
+                                  (click)="releaseSeat(b.batchId, s.seatNumber)"
+                                >
+                                  {{ releasingSeat() === s.seatNumber ? '...' : 'Release' }}
+                                </button>
+                              </div>
+                            }
+                          }
+                        }
+                      </div>
+
+                      <div class="announce-box">
+                        <strong>Send Notice to Enrolled Parents</strong>
+                        <div class="announce-form">
+                          <input
+                            type="text"
+                            class="field"
+                            [value]="batchNoticeText()"
+                            (input)="batchNoticeText.set($any($event.target).value)"
+                            placeholder="e.g. Extra revision class Sunday 10 AM or holiday tomorrow"
+                          />
+                          <button
+                            type="button"
+                            class="btn btn-primary"
+                            [disabled]="batchNoticeText().trim().length < 3 || sendingNotice()"
+                            (click)="sendBatchAnnouncement(b.batchId)"
+                          >
+                            {{ sendingNotice() ? 'Sending...' : 'Notify Parents' }}
+                          </button>
+                        </div>
+                        @if (noticeStatus()) {
+                          <p class="booking-ok">{{ noticeStatus() }}</p>
+                        }
+                      </div>
                     </div>
                   }
                 }
@@ -715,6 +868,22 @@ interface PublicTutorApiResponse {
     .booking-err { margin-top: 10px; background: #fee2e2; color: #b91c1c; padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 700; }
     .sticky { display: grid; gap: 10px; }
     .owner-badge { display: inline-block; width: fit-content; background: var(--purple-soft); color: var(--purple); font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 20px; }
+    .metrics-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .m-box { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: grid; gap: 2px; }
+    .m-box span { font-size: 11px; color: var(--muted); }
+    .m-box strong { font-size: 15px; color: var(--ink); }
+    .accepting-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+    .waitlist-row { margin-top: 8px; }
+    .batch-notices { margin-top: 12px; display: grid; gap: 6px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+    .notice-item { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+    .notice-item p { margin: 0; }
+    .tutor-batch-tools { margin-top: 14px; display: grid; gap: 12px; }
+    .roster-box, .announce-box { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 12px; display: grid; gap: 8px; font-size: 12px; }
+    .roster-head { display: flex; justify-content: space-between; align-items: center; }
+    .roster-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; background: var(--white); border: 1px solid var(--line); border-radius: 8px; }
+    .release-btn { border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .announce-form { display: flex; gap: 8px; flex-wrap: wrap; }
+    .announce-form .field { flex: 1; min-width: 160px; padding: 8px 10px; font-size: 12px; }
     .owner-actions { display: grid; gap: 8px; margin-top: 4px; }
     .enquiry-form { display: grid; gap: 12px; margin-top: 4px; }
     .enquiry-form label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 700; }
@@ -776,6 +945,14 @@ export class TutorProfileComponent {
   readonly showBatchEditor = signal(false);
   readonly editingBatchId = signal<string | null>(null);
   readonly savingBatch = signal(false);
+  readonly metrics = signal<TutorMetricsApiResponse | null>(null);
+  readonly togglingAccepting = signal(false);
+  readonly releasingSeat = signal<number | null>(null);
+  readonly batchNoticeText = signal('');
+  readonly sendingNotice = signal(false);
+  readonly noticeStatus = signal('');
+  readonly joiningWaitlist = signal(false);
+  readonly joinedWaitlistBatchId = signal<string | null>(null);
   readonly isOwnProfile = computed(() => {
     const user = this.auth.user();
     const id = this.route.snapshot.paramMap.get('id') ?? '';
@@ -851,6 +1028,7 @@ export class TutorProfileComponent {
           ratingAverage: doc.ratingAverage,
           ratingCount: doc.ratingCount,
           verified: true,
+          isAcceptingStudents: doc.isAcceptingStudents ?? true,
           rankingScore: 95,
           availableDays: doc.availableDays?.length
             ? doc.availableDays
@@ -861,6 +1039,9 @@ export class TutorProfileComponent {
           this.catalog.recordRecentView(mapped);
         }
         this.applyTutor(mapped);
+        if (this.isOwnProfile()) {
+          this.loadMetrics();
+        }
       },
       error: (err) => {
         this.loading.set(false);
@@ -1150,6 +1331,98 @@ export class TutorProfileComponent {
             Array.isArray(msg) ? msg.join(', ') : (msg ?? 'Could not book seat.'),
           );
         },
+      });
+  }
+
+  private loadMetrics(): void {
+    this.api.get<TutorMetricsApiResponse>('/tutors/me/metrics').subscribe({
+      next: (m) => this.metrics.set(m),
+    });
+  }
+
+  activeBatchRoster(batchId: string) {
+    return this.metrics()?.batchesRoster.find((r) => r.batchId === batchId) ?? null;
+  }
+
+  toggleAcceptingStudents(): void {
+    const t = this.tutor();
+    if (!t || this.togglingAccepting()) return;
+    const next = t.isAcceptingStudents === false;
+    this.togglingAccepting.set(true);
+    this.api
+      .patch<{ isAcceptingStudents: boolean }>('/tutors/accepting-students', {
+        isAcceptingStudents: next,
+      })
+      .subscribe({
+        next: (res) => {
+          this.togglingAccepting.set(false);
+          this.tutor.set({ ...t, isAcceptingStudents: res.isAcceptingStudents });
+        },
+        error: () => this.togglingAccepting.set(false),
+      });
+  }
+
+  releaseSeat(batchId: string, seatNumber: number): void {
+    const t = this.tutor();
+    if (!t || this.releasingSeat() !== null) return;
+    this.releasingSeat.set(seatNumber);
+    this.api
+      .delete<TutorBatchView[]>(`/tutors/batches/${batchId}/seats/${seatNumber}`)
+      .subscribe({
+        next: (batches) => {
+          this.releasingSeat.set(null);
+          this.tutor.set({ ...t, batches });
+          this.loadMetrics();
+          this.bookingMessage.set(`Seat S${seatNumber} released.`);
+        },
+        error: () => this.releasingSeat.set(null),
+      });
+  }
+
+  sendBatchAnnouncement(batchId: string): void {
+    const t = this.tutor();
+    const message = this.batchNoticeText().trim();
+    if (!t || message.length < 3 || this.sendingNotice()) return;
+    this.sendingNotice.set(true);
+    this.noticeStatus.set('');
+    this.api
+      .post<{ notifiedCount: number; batches: TutorBatchView[] }>(
+        `/tutors/batches/${batchId}/announce`,
+        { message },
+      )
+      .subscribe({
+        next: (res) => {
+          this.sendingNotice.set(false);
+          this.batchNoticeText.set('');
+          this.tutor.set({ ...t, batches: res.batches });
+          this.noticeStatus.set(
+            `Notice sent to ${res.notifiedCount} enrolled parent(s).`,
+          );
+        },
+        error: () => this.sendingNotice.set(false),
+      });
+  }
+
+  joinBatchWaitlist(batchId: string): void {
+    const t = this.tutor();
+    if (!t || this.joiningWaitlist()) return;
+    const token = this.auth.accessToken();
+    if (!token || token.startsWith('preview-')) {
+      this.bookingError.set('Please sign in as a Parent / Guardian to join the waitlist.');
+      return;
+    }
+    this.joiningWaitlist.set(true);
+    this.api
+      .post<{ joined: boolean; waitlistCount: number }>(
+        `/tutors/${t.id}/batches/${batchId}/waitlist`,
+        {},
+      )
+      .subscribe({
+        next: () => {
+          this.joiningWaitlist.set(false);
+          this.joinedWaitlistBatchId.set(batchId);
+        },
+        error: () => this.joiningWaitlist.set(false),
       });
   }
 

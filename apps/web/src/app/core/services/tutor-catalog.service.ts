@@ -32,6 +32,7 @@ interface NearbyTutorApiItem {
   ratingAverage: number | null;
   ratingCount: number;
   verified: boolean;
+  isAcceptingStudents?: boolean;
   rankingScore: number;
 }
 
@@ -52,6 +53,8 @@ export interface TutorBatchView {
   carryoverCount: number;
   newSeatsToAdd: number;
   bookedSeatNumbers: number[];
+  announcements?: { id: string; message: string; createdAt: string }[];
+  waitlistCount?: number;
 }
 
 export interface TutorCard {
@@ -84,6 +87,7 @@ export interface TutorCard {
   ratingAverage: number | null;
   ratingCount: number;
   verified: boolean;
+  isAcceptingStudents?: boolean;
   rankingScore: number;
   availableDays: string[];
   batches?: TutorBatchView[];
