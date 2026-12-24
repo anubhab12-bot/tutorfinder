@@ -125,6 +125,13 @@ interface PublicTutorApiResponse {
                           <option [value]="c.id">{{ c.name }}</option>
                         }
                       </select>
+                      <textarea
+                        rows="2"
+                        class="field share-note-input"
+                        [value]="shareNote()"
+                        (input)="shareNote.set($any($event.target).value)"
+                        placeholder="Add a short note for parents (e.g. Explains concepts clearly, good for Class 10 Maths)..."
+                      ></textarea>
                       <button
                         type="button"
                         class="btn btn-primary share-btn"
@@ -637,8 +644,9 @@ interface PublicTutorApiResponse {
     .name-line h1 { font-size: 28px; margin: 0; }
     .share-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
     .share-btn { padding: 7px 14px; font-size: 12px; }
-    .share-direct-box { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-    .share-select { flex: 1; min-width: 180px; padding: 7px 10px; font-size: 12px; }
+    .share-direct-box { display: grid; gap: 8px; margin-top: 10px; max-width: 440px; }
+    .share-select { width: 100%; padding: 7px 10px; font-size: 12px; }
+    .share-note-input { width: 100%; padding: 8px 10px; font-size: 12px; }
     .share-done { margin: 8px 0 0; font-size: 12px; color: var(--green); }
     .share-done a { color: var(--purple); font-weight: 700; text-decoration: underline; }
     .headline { margin: 4px 0 2px; font-weight: 600; color: var(--ink); font-size: 14px; }
@@ -744,6 +752,7 @@ export class TutorProfileComponent {
   readonly linkCopied = signal(false);
   readonly shareBoxOpen = signal(false);
   readonly selectedCommunityId = signal('');
+  readonly shareNote = signal('');
   readonly sharedCommunityName = signal('');
   readonly lastSharedCommunityId = signal('');
   readonly joinedGuardianCommunities = computed(() =>
@@ -878,18 +887,29 @@ export class TutorProfileComponent {
     if (joined.length === 0) return;
     const targetId = this.selectedCommunityId() || joined[0].id;
     const target = joined.find((c) => c.id === targetId) ?? joined[0];
+    const subjects = t.subjects.slice(0, 3).join(', ') || 'multiple subjects';
+    const classes = t.classes.slice(0, 3).join(', ') || 'school classes';
+    const fee = t.startingFee ? ` · ₹${t.startingFee}/${this.formatUnit(t.billingUnit)}` : '';
+    const exp = `${t.yearsExperience} yrs exp`;
+    const note = this.shareNote().trim();
+    const summary = `${t.displayName} (${subjects} · ${classes} · ${exp}${fee})`;
+    const body = note
+      ? `${note} — ${summary}. Profile: /tutor/${t.id} #Referral`
+      : `Sharing a tutor option for anyone looking nearby: ${summary}. Profile: /tutor/${t.id} #Referral`;
+
     this.communityStore.addPost({
       id: `p-${Date.now()}`,
       communityId: target.id,
       authorName: this.auth.user()?.fullName || 'Guardian',
       postType: 'REFERRAL',
-      body: `@everyone Check out ${t.displayName}'s verified TutorFinder profile: /tutor/${t.id} #Referral`,
+      body,
       createdAt: new Date().toISOString().slice(0, 10),
       score: 1,
       userVote: 1,
       comments: [],
       flagged: false,
     });
+    this.shareNote.set('');
     this.shareBoxOpen.set(false);
     this.lastSharedCommunityId.set(target.id);
     this.sharedCommunityName.set(target.name);
