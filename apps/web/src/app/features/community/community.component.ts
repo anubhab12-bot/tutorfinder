@@ -309,7 +309,25 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
                         @for (c of p.comments; track c.id) {
                           <div class="comment">
                             <span class="c-meta"><strong>{{ c.authorName }}</strong> · {{ c.createdAt }}</span>
-                            <p>{{ c.body }}</p>
+                            <p>
+                              @for (tok of tokenizeText(c.body); track $index) {
+                                @if (tok.kind === 'everyone') {
+                                  <span class="mention-everyone">{{ tok.text }}</span>
+                                } @else if (tok.kind === 'mention') {
+                                  <span class="mention-pill">{{ tok.text }}</span>
+                                } @else if (tok.kind === 'hashtag') {
+                                  <button type="button" class="hash-pill" (click)="hashtagFilter.set(tok.value)">
+                                    {{ tok.text }}
+                                  </button>
+                                } @else if (tok.kind === 'tutorLink') {
+                                  <a [routerLink]="['/tutor', tok.value]" class="tutor-link-pill">
+                                    👤 View Tutor Profile →
+                                  </a>
+                                } @else {
+                                  <span>{{ tok.text }}</span>
+                                }
+                              }
+                            </p>
                           </div>
                         }
                         <form class="reply-row" (ngSubmit)="addComment(p.id)">
