@@ -1266,6 +1266,38 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     };
   }
 
+  @Patch('batches/:batchId/carryover-schedule')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.TUTOR)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Schedule the annual carryover Yes/No poll date for a batch' })
+  async scheduleCarryoverPoll(
+    @Req() req: AuthenticatedRequest,
+    @Param('batchId') batchId: string,
+    @Body() body: { carryoverAskDate?: string },
+  ) {
+    const profile = await this.tutorModel.findOne({ userId: req.user!.sub });
+    if (!profile) throw new NotFoundException('Tutor profile not found.');
+    const batch = profile.batches.find((b) => b.batchId === batchId);
+    if (!batch) throw new NotFoundException('Batch not found.');
+
+    const nextDate = (body?.carryoverAskDate ?? '').trim();
+    if (nextDate && !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+      throw new BadRequestException('Invalid date format. Use YYYY-MM-DD.');
+    }
+
+    batch.carryoverAskDate = nextDate;
+    batch.carryoverPromptSent = false;
+    profile.markModified('batches');
+    await profile.save();
+    await this.syncScheduledCarryoverPrompts(profile);
+
+    return {
+      batches: this.mapPublicBatches(profile.batches, req.user!.sub),
+      carryoverAskDate: nextDate,
+    };
+  }
+
   @Post('batches/:batchId/ask-carryover')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.TUTOR)

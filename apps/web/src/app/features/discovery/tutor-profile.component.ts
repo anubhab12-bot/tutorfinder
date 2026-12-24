@@ -580,10 +580,6 @@ interface TutorMetricsApiResponse {
                       <input type="number" formControlName="newSeatsToAdd" min="0" max="200" class="field" />
                     </label>
                   </div>
-                  <label>
-                    <span>Ask Guardians Carryover On (Date of year)</span>
-                    <input type="date" formControlName="carryoverAskDate" class="field" />
-                  </label>
                   <button type="submit" class="btn btn-primary" [disabled]="batchForm.invalid || savingBatch()">
                     {{ savingBatch() ? 'Saving batch...' : 'Save Batch & Update Seat Map' }}
                   </button>
@@ -802,9 +798,26 @@ interface TutorMetricsApiResponse {
                           {{
                             b.carryoverAskDate
                               ? 'Scheduled date: ' + b.carryoverAskDate
-                              : 'No date set yet — edit batch to pick a date or ask now.'
+                              : 'Pick a date of the year to automatically ask enrolled guardians (Yes / No):'
                           }}
                         </p>
+                        <div class="carryover-sched-row">
+                          <input
+                            #carryDateInput
+                            type="date"
+                            class="field"
+                            [value]="b.carryoverAskDate || ''"
+                            aria-label="Carryover poll schedule date"
+                          />
+                          <button
+                            type="button"
+                            class="btn btn-primary"
+                            [disabled]="savingCarryoverSchedule()"
+                            (click)="saveCarryoverSchedule(b.batchId, carryDateInput.value)"
+                          >
+                            {{ savingCarryoverSchedule() ? 'Saving...' : 'Schedule Date' }}
+                          </button>
+                        </div>
                         <button
                           type="button"
                           class="btn btn-outline full"
@@ -1149,6 +1162,7 @@ interface TutorMetricsApiResponse {
     .promote-btn { border: 1px solid #c7d2fe; background: #eef2ff; color: var(--purple); border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
     .promote-field { display: grid; gap: 6px; font-size: 12px; font-weight: 700; }
     .carryover-poll-box { border: 1px solid #c7d2fe; background: #eef2ff; border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; margin-top: 8px; }
+    .carryover-sched-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
     .carryover-yn-row { display: flex; gap: 8px; flex-wrap: wrap; }
     .release-btn { border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
     .confirm-backdrop { position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); display: grid; place-items: center; padding: 16px; }
@@ -1226,6 +1240,7 @@ export class TutorProfileComponent {
   readonly releasingSeat = signal<number | null>(null);
   readonly promotingSeat = signal<number | null>(null);
   readonly askingCarryover = signal(false);
+  readonly savingCarryoverSchedule = signal(false);
   readonly respondingCarryover = signal(false);
   readonly pendingRelease = signal<{
     batchId: string;
@@ -1744,6 +1759,30 @@ export class TutorProfileComponent {
           this.tutor.set({ ...t, isAcceptingStudents: res.isAcceptingStudents });
         },
         error: () => this.togglingAccepting.set(false),
+      });
+  }
+
+  saveCarryoverSchedule(batchId: string, carryoverAskDate: string): void {
+    const t = this.tutor();
+    if (!t || this.savingCarryoverSchedule()) return;
+    this.savingCarryoverSchedule.set(true);
+    this.bookingError.set('');
+    this.api
+      .patch<{ batches: TutorBatchView[]; carryoverAskDate: string }>(
+        `/tutors/batches/${batchId}/carryover-schedule`,
+        { carryoverAskDate },
+      )
+      .subscribe({
+        next: (res) => {
+          this.savingCarryoverSchedule.set(false);
+          this.tutor.set({ ...t, batches: res.batches });
+          this.bookingMessage.set(
+            res.carryoverAskDate
+              ? `Carryover poll scheduled for ${res.carryoverAskDate}.`
+              : 'Carryover poll schedule cleared.',
+          );
+        },
+        error: () => this.savingCarryoverSchedule.set(false),
       });
   }
 
