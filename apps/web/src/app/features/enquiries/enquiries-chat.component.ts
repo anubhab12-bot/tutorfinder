@@ -168,6 +168,13 @@ const CHAT_STICKERS: ChatSticker[] = [
                 <div class="wa-pane-right">
                   @if (active.admissionStatus === 'CONFIRMED') {
                     <span class="wa-confirmed-badge">Confirmed ✓</span>
+                    <button
+                      type="button"
+                      class="wa-extra-btn"
+                      (click)="extraConfirmOpen.set(!extraConfirmOpen())"
+                    >
+                      + Confirm Class
+                    </button>
                   } @else {
                     <button
                       type="button"
@@ -180,6 +187,70 @@ const CHAT_STICKERS: ChatSticker[] = [
                   }
                 </div>
               </div>
+
+              @if (detectedIntent(); as intent) {
+                @if (intent.hasNewClassIntent && intent.suggestedClassLevel) {
+                  <div class="wa-ai-intent-bar">
+                    <div class="ai-intent-text">
+                      <span class="ai-intent-pill">✨ AI Intent · {{ intent.confidence }}%</span>
+                      <span>
+                        Guardian wants to join
+                        <strong>{{ intent.suggestedClassLevel }}</strong>
+                        @if (intent.suggestedSubject) {
+                          <span> ({{ intent.suggestedSubject }})</span>
+                        }
+                      </span>
+                    </div>
+                    <div class="ai-intent-actions">
+                      <button
+                        type="button"
+                        class="wa-confirm-btn sm"
+                        [disabled]="confirming()"
+                        (click)="
+                          confirmAdmission(
+                            active._id,
+                            intent.suggestedClassLevel!,
+                            intent.suggestedSubject || undefined
+                          )
+                        "
+                      >
+                        {{ confirming() ? 'Confirming...' : 'Confirm ' + intent.suggestedClassLevel }}
+                      </button>
+                      <button
+                        type="button"
+                        class="ai-dismiss-btn"
+                        aria-label="Dismiss AI suggestion"
+                        (click)="detectedIntent.set(null)"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                }
+              }
+
+              @if (extraConfirmOpen()) {
+                <div class="wa-extra-confirm-bar">
+                  <span class="muted small">Confirm another class seat in this chat:</span>
+                  <select
+                    class="extra-class-select"
+                    [value]="extraClass()"
+                    (change)="extraClass.set($any($event.target).value)"
+                  >
+                    @for (c of extraClassOptions; track c) {
+                      <option [value]="c">{{ c }}</option>
+                    }
+                  </select>
+                  <button
+                    type="button"
+                    class="wa-confirm-btn sm"
+                    [disabled]="confirming()"
+                    (click)="confirmAdmission(active._id, extraClass(), active.subject)"
+                  >
+                    {{ confirming() ? 'Confirming...' : 'Confirm Seat' }}
+                  </button>
+                </div>
+              }
 
               @if (maskNotice()) {
                 <div class="wa-mask-alert">{{ maskNotice() }}</div>
@@ -366,6 +437,16 @@ const CHAT_STICKERS: ChatSticker[] = [
     .wa-confirm-btn { border: 0; background: var(--purple); color: #ffffff; font-size: 12px; font-weight: 700; padding: 8px 13px; border-radius: 10px; cursor: pointer; }
     .wa-confirm-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .wa-confirmed-badge { font-size: 11px; font-weight: 800; background: var(--green-soft); color: var(--green); border: 1px solid #a7f3d0; padding: 5px 10px; border-radius: 20px; }
+    .wa-extra-btn { border: 1px solid var(--line); background: var(--white); color: var(--purple); font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 20px; cursor: pointer; }
+    .wa-extra-btn:hover { background: var(--purple-soft); border-color: var(--purple); }
+    .wa-ai-intent-bar { margin: 8px 14px 0; background: linear-gradient(90deg, #eef2ff, #f5f3ff); border: 1px solid #c7d2fe; border-radius: 12px; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ai-intent-text { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #1e1b4b; }
+    .ai-intent-pill { background: var(--purple); color: #ffffff; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+    .ai-intent-actions { display: flex; align-items: center; gap: 6px; }
+    .wa-confirm-btn.sm { padding: 5px 11px; font-size: 11px; }
+    .ai-dismiss-btn { border: 0; background: transparent; color: var(--muted); font-weight: 700; cursor: pointer; padding: 4px 6px; }
+    .wa-extra-confirm-bar { margin: 8px 14px 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .extra-class-select { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; background: var(--white); color: var(--ink); font-size: 12px; }
     .wa-mask-alert { margin: 8px 14px 0; background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; padding: 8px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; }
     .wa-messages-scroll { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
     .wa-safety-pill { align-self: center; background: rgba(255, 255, 255, 0.92); border: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 600; padding: 6px 12px; border-radius: 999px; text-align: center; max-width: 92%; margin-bottom: 4px; }
@@ -463,6 +544,34 @@ export class EnquiriesChatComponent implements OnDestroy {
   readonly gifs = signal<ChatGifItem[]>([]);
   readonly stickers = CHAT_STICKERS;
   readonly maskNotice = signal('');
+  readonly detectedIntent = signal<{
+    hasNewClassIntent: boolean;
+    suggestedClassLevel: string | null;
+    suggestedSubject: string | null;
+    confidence: number;
+    reason: string;
+  } | null>(null);
+  readonly extraConfirmOpen = signal(false);
+  readonly extraClass = signal('Class 12');
+  readonly extraClassOptions = [
+    'Nursery',
+    'LKG',
+    'UKG',
+    'Class 1',
+    'Class 2',
+    'Class 3',
+    'Class 4',
+    'Class 5',
+    'Class 6',
+    'Class 7',
+    'Class 8',
+    'Class 9',
+    'Class 10',
+    'Class 11',
+    'Class 12',
+    'JEE',
+    'NEET',
+  ];
   readonly enquiries = signal<EnquiryRecordApi[]>([]);
   readonly activeEnquiry = signal<EnquiryRecordApi | null>(null);
   readonly messages = signal<EnquiryMessageApi[]>([]);
@@ -565,20 +674,31 @@ export class EnquiriesChatComponent implements OnDestroy {
 
   selectEnquiry(id: string): void {
     this.maskNotice.set('');
+    this.detectedIntent.set(null);
+    this.extraConfirmOpen.set(false);
     this.loadThread(id, true);
   }
 
   private loadThread(id: string, updateActive: boolean): void {
     this.api
-      .get<{ enquiry: EnquiryRecordApi; messages: EnquiryMessageApi[] }>(
-        `/enquiries/${id}/messages`,
-      )
+      .get<{
+        enquiry: EnquiryRecordApi;
+        messages: EnquiryMessageApi[];
+        detectedIntent?: {
+          hasNewClassIntent: boolean;
+          suggestedClassLevel: string | null;
+          suggestedSubject: string | null;
+          confidence: number;
+          reason: string;
+        } | null;
+      }>(`/enquiries/${id}/messages`)
       .subscribe({
         next: (res) => {
           if (updateActive || this.activeEnquiry()?._id === res.enquiry._id) {
             const prevCount = this.messages().length;
             this.activeEnquiry.set(res.enquiry);
             this.messages.set(res.messages);
+            this.detectedIntent.set(res.detectedIntent ?? null);
             this.enquiries.update((list) =>
               list.map((item) => (item._id === res.enquiry._id ? res.enquiry : item)),
             );
@@ -679,12 +799,22 @@ export class EnquiriesChatComponent implements OnDestroy {
         message: EnquiryMessageApi;
         wasMasked: boolean;
         notice: string | null;
+        detectedIntent?: {
+          hasNewClassIntent: boolean;
+          suggestedClassLevel: string | null;
+          suggestedSubject: string | null;
+          confidence: number;
+          reason: string;
+        } | null;
       }>(`/enquiries/${active._id}/messages`, { body })
       .subscribe({
         next: (res) => {
           this.sending.set(false);
           this.chatForm.reset({ body: '' });
           this.messages.update((list) => [...list, res.message]);
+          if (res.detectedIntent !== undefined) {
+            this.detectedIntent.set(res.detectedIntent);
+          }
           this.scrollToBottom();
           if (res.wasMasked && res.notice) {
             this.maskNotice.set(res.notice);
@@ -694,17 +824,24 @@ export class EnquiriesChatComponent implements OnDestroy {
       });
   }
 
-  confirmAdmission(id: string): void {
+  confirmAdmission(id: string, classLevel?: string, subject?: string): void {
     if (this.confirming()) return;
     this.confirming.set(true);
-    this.api.patch<EnquiryRecordApi>(`/enquiries/${id}/confirm-admission`, {}).subscribe({
-      next: () => {
-        this.confirming.set(false);
-        this.maskNotice.set('');
-        this.loadThread(id, true);
-      },
-      error: () => this.confirming.set(false),
-    });
+    this.api
+      .patch<EnquiryRecordApi>(`/enquiries/${id}/confirm-admission`, {
+        classLevel,
+        subject,
+      })
+      .subscribe({
+        next: () => {
+          this.confirming.set(false);
+          this.maskNotice.set('');
+          this.extraConfirmOpen.set(false);
+          this.detectedIntent.set(null);
+          this.loadThread(id, true);
+        },
+        error: () => this.confirming.set(false),
+      });
   }
 
   getMessageParts(body: string): { text: string; blurred: boolean }[] {
