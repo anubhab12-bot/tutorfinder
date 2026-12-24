@@ -83,6 +83,9 @@ export class TutorBatchEntry {
   @Prop({ default: false })
   milestone50Notified?: boolean;
 
+  @Prop({ default: false })
+  milestoneFullNotified?: boolean;
+
   @Prop({ required: true, min: 0, max: 200, default: 0 })
   carryoverCount!: number;
 
