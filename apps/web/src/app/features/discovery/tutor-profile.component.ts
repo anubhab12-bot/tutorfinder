@@ -108,7 +108,7 @@ interface PublicTutorApiResponse {
                       <button
                         type="button"
                         class="btn btn-outline share-btn"
-                        (click)="shareBoxOpen.set(!shareBoxOpen())"
+                        (click)="toggleShareBox(t)"
                       >
                         Share to Community
                       </button>
@@ -882,20 +882,36 @@ export class TutorProfileComponent {
     setTimeout(() => this.linkCopied.set(false), 2500);
   }
 
+  toggleShareBox(t: TutorCard): void {
+    const next = !this.shareBoxOpen();
+    this.shareBoxOpen.set(next);
+    if (next) {
+      this.shareNote.set(this.buildAutoReferralNote(t));
+    }
+  }
+
+  private buildAutoReferralNote(t: TutorCard): string {
+    const subjects = t.subjects.slice(0, 3).join(', ') || 'school subjects';
+    const classes = t.classes.slice(0, 3).join(', ') || 'school classes';
+    const boards = t.boards.length ? ` (${t.boards.slice(0, 2).join('/')})` : '';
+    const modes = t.arrangements
+      .map((a) => (a === TeachingArrangement.HOME_VISIT ? 'home visits' : 'tutor location batches'))
+      .join(' & ');
+    const exp =
+      t.yearsExperience > 0
+        ? `with ${t.yearsExperience}+ yrs of experience`
+        : 'who is a verified tutor';
+    const fee = t.startingFee ? ` Starting at ₹${t.startingFee}/${this.formatUnit(t.billingUnit)}.` : '';
+    return `Sharing ${t.displayName} for parents looking for ${subjects} (${classes}${boards}) — ${exp} offering ${modes || 'structured tuition'}.${fee}`;
+  }
+
   shareDirectlyToCommunity(t: TutorCard): void {
     const joined = this.joinedGuardianCommunities();
     if (joined.length === 0) return;
     const targetId = this.selectedCommunityId() || joined[0].id;
     const target = joined.find((c) => c.id === targetId) ?? joined[0];
-    const subjects = t.subjects.slice(0, 3).join(', ') || 'multiple subjects';
-    const classes = t.classes.slice(0, 3).join(', ') || 'school classes';
-    const fee = t.startingFee ? ` · ₹${t.startingFee}/${this.formatUnit(t.billingUnit)}` : '';
-    const exp = `${t.yearsExperience} yrs exp`;
-    const note = this.shareNote().trim();
-    const summary = `${t.displayName} (${subjects} · ${classes} · ${exp}${fee})`;
-    const body = note
-      ? `${note} — ${summary}. Profile: /tutor/${t.id} #Referral`
-      : `Sharing a tutor option for anyone looking nearby: ${summary}. Profile: /tutor/${t.id} #Referral`;
+    const note = this.shareNote().trim() || this.buildAutoReferralNote(t);
+    const body = `${note} Profile: /tutor/${t.id} #Referral`;
 
     this.communityStore.addPost({
       id: `p-${Date.now()}`,
