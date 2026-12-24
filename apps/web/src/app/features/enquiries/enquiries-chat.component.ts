@@ -187,7 +187,7 @@ const CHAT_STICKERS: ChatSticker[] = [
 
               <div #messagesBox class="wa-messages-scroll">
                 <div class="wa-safety-pill">
-                  🔒 Phone numbers, emails &amp; external links stay masked until admission is confirmed.
+                  🔒 Sharing phone numbers, emails, addresses &amp; external links is strictly prohibited — everything must be done via TutorFinder.
                 </div>
 
                 @for (m of messages(); track m._id) {
@@ -225,10 +225,21 @@ const CHAT_STICKERS: ChatSticker[] = [
                         @if (m.senderUserId !== currentUserId()) {
                           <div class="wa-sender">{{ m.senderName }}</div>
                         }
-                        <p class="wa-text">{{ m.body }}</p>
+                        <p class="wa-text">
+                          @for (part of getMessageParts(m.body); track $index) {
+                            @if (part.blurred) {
+                              <span
+                                class="blur-protected"
+                                title="Contact details and addresses are prohibited and blurred"
+                              >{{ part.text }}</span>
+                            } @else {
+                              <span>{{ part.text }}</span>
+                            }
+                          }
+                        </p>
                         <div class="wa-meta">
-                          @if (m.wasMasked) {
-                            <span class="masked-tag">Masked</span>
+                          @if (m.wasMasked || hasBlurredPart(m.body)) {
+                            <span class="masked-tag">Protected · Masked</span>
                           }
                           <span>{{ m.createdAt | date: 'shortTime' }}</span>
                           @if (m.senderUserId === currentUserId()) {
@@ -305,11 +316,7 @@ const CHAT_STICKERS: ChatSticker[] = [
                 <input
                   formControlName="body"
                   class="wa-input"
-                  [placeholder]="
-                    active.admissionStatus === 'CONFIRMED'
-                      ? 'Message'
-                      : 'Message (contacts masked until confirmed)'
-                  "
+                  placeholder="Message via TutorFinder (numbers, addresses & contacts are masked)"
                 />
                 <button
                   type="submit"
@@ -373,6 +380,18 @@ const CHAT_STICKERS: ChatSticker[] = [
     .wa-bubble.mine .wa-meta { color: rgba(255, 255, 255, 0.78); }
     .wa-ticks { color: #93c5fd; font-weight: 800; letter-spacing: -1px; font-size: 11px; }
     .masked-tag { background: #fee2e2; color: #b91c1c; font-weight: 800; padding: 1px 6px; border-radius: 6px; }
+    .blur-protected {
+      display: inline-block;
+      filter: blur(5px);
+      -webkit-filter: blur(5px);
+      user-select: none;
+      -webkit-user-select: none;
+      pointer-events: none;
+      background: rgba(239, 68, 68, 0.18);
+      border-radius: 6px;
+      padding: 0 6px;
+      margin: 0 2px;
+    }
     .wa-sticker-bubble { background: var(--white); border: 1px solid var(--line); border-radius: 16px; padding: 10px 14px; display: grid; justify-items: center; gap: 4px; box-shadow: 0 2px 6px rgba(17, 24, 39, 0.05); }
     .wa-sticker-bubble.mine, .wa-media-bubble.mine { background: var(--purple-soft); border-color: #c7d2fe; }
     .wa-media-bubble { background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: 6px; display: grid; gap: 4px; max-width: 240px; box-shadow: 0 2px 6px rgba(17, 24, 39, 0.05); }
@@ -686,5 +705,39 @@ export class EnquiriesChatComponent implements OnDestroy {
       },
       error: () => this.confirming.set(false),
     });
+  }
+
+  getMessageParts(body: string): { text: string; blurred: boolean }[] {
+    if (!body) return [];
+    const pattern =
+      /(\[protected — use TutorFinder platform\]|\[hidden until admission confirmed\]|[a-zA-Z0-9._%+-]+\s*(?:@|\[at\]|\(at\))\s*[a-zA-Z0-9.-]+\s*(?:\.|\[dot\]|\(dot\))\s*[a-zA-Z]{2,}|(?:https?:\/\/\S+|www\.\S+|(?:wa\.me|t\.me|instagram\.com|facebook\.com|linkedin\.com)\/\S+|(?:^|\s)@[a-zA-Z0-9_.]{3,30})|\b(?:address|addr|house\s*no\.?|flat\s*no\.?|apt\.?|apartment|plot\s*no\.?|door\s*no\.?|room\s*no\.?)\s*[:\-]?\s*[^\n.!?]{3,60}|\b(?:house|flat|plot|door|room|h\.?\s*no\.?|sector|block|phase|lane|gali|street|st\.?|road|rd\.?|marg|nagar|colony|enclave|vihar|puram|chowk|bazaar|society|apartments?|residency|villa)\b(?:\s*#?\s*[a-z0-9\-\/]+){1,4}|(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,5}\)?[\s.-]?){1,3}\d{3,5}[\s.-]?\d{3,5}|\b[1-9]\d{5}\b)/gi;
+
+    const parts: { text: string; blurred: boolean }[] = [];
+    let lastIndex = 0;
+    for (const match of body.matchAll(pattern)) {
+      const idx = match.index ?? 0;
+      const token = match[0];
+      // Preserve short numbers like fees (4000), class (12), or years (2026) unless 6-digit pincode or 8+ digits
+      const digitsOnly = token.replace(/\D/g, '');
+      const isShortNumberOnly =
+        /^[+\d\s().-]+$/.test(token) &&
+        digitsOnly.length < 8 &&
+        !/^\s*[1-9]\d{5}\s*$/.test(token);
+      if (isShortNumberOnly) continue;
+
+      if (idx > lastIndex) {
+        parts.push({ text: body.slice(lastIndex, idx), blurred: false });
+      }
+      parts.push({ text: token, blurred: true });
+      lastIndex = idx + token.length;
+    }
+    if (lastIndex < body.length) {
+      parts.push({ text: body.slice(lastIndex), blurred: false });
+    }
+    return parts.length ? parts : [{ text: body, blurred: false }];
+  }
+
+  hasBlurredPart(body: string): boolean {
+    return this.getMessageParts(body).some((p) => p.blurred);
   }
 }
