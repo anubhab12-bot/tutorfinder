@@ -65,21 +65,21 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
 
         <div class="hero-art card">
           <div class="map-head">
-            <strong>{{ catalog.tutors().length }} tutors available nearby</strong>
-            <span class="pill">{{ isTutor() ? 'Peer overview' : 'Live preview' }}</span>
+            <strong>Top {{ Math.min(catalog.tutors().length, 5) }} tutors near you</strong>
+            <span class="pill">{{ isTutor() ? 'Peer overview' : 'Top 5 nearby' }}</span>
           </div>
           <tf-nearby-tutors-map
             [centerLat]="catalog.centerCoords().lat"
             [centerLng]="catalog.centerCoords().lng"
             [radiusKm]="6"
             [height]="290"
-            [tutors]="catalog.tutors()"
+            [tutors]="catalog.tutors().slice(0, 5)"
             [selectedId]="selectedId()"
             (tutorSelected)="selectedId.set($event)"
             (centerChanged)="onMapCenterChanged($event)"
           />
           <p class="map-hint muted">
-            Tap anywhere on the map to explore verified tutors around that neighborhood.
+            Showing top 5 ranked tutors nearby. Open Find Tutors to browse all {{ catalog.tutors().length }} tutors.
           </p>
         </div>
       </div>
@@ -88,20 +88,22 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
     <section class="wrap section">
       <div class="section-head">
         <div>
-          <h2>Featured verified tutors near you</h2>
+          <h2>Top 5 verified tutors near you</h2>
           <p class="muted">
             {{
               isTutor()
                 ? 'Non-personal marketplace overview (personal bio, photo & schooling hidden for peer tutors)'
-                : 'Approved profiles ready for home visit or tutor-location sessions'
+                : 'Highest-ranked profiles nearby — open the full directory to browse all tutors'
             }}
           </p>
         </div>
-        <a routerLink="/find-tutors" class="btn btn-outline">View map &amp; all tutors</a>
+        <a routerLink="/find-tutors" class="btn btn-outline">
+          Find all tutors ({{ catalog.tutors().length }}) →
+        </a>
       </div>
 
       <div class="cards">
-        @for (t of catalog.tutors().slice(0, 3); track t.id) {
+        @for (t of catalog.tutors().slice(0, 5); track t.id) {
           <article class="card tutor-card">
             <div class="person">
               @if (!isTutor() && t.profilePhotoUrl) {
@@ -345,6 +347,7 @@ export class HomeComponent implements OnInit {
   private readonly router = inject(Router);
   readonly auth = inject(AuthStore);
   readonly catalog = inject(TutorCatalogService);
+  readonly Math = Math;
 
   isTutor(): boolean {
     return this.auth.user()?.role === UserRole.TUTOR;
