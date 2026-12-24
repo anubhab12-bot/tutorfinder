@@ -1,4 +1,5 @@
-import { Component, OnDestroy, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, ElementRef, OnDestroy, ViewChild, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { UserRole } from '@tutorfinder/contracts';
@@ -38,18 +39,9 @@ interface EnquiryMessageApi {
 @Component({
   selector: 'tf-enquiries-chat',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, StateBannerComponent],
+  imports: [ReactiveFormsModule, RouterLink, StateBannerComponent, DatePipe],
   template: `
     <section class="wrap page">
-      <header class="page-head">
-        <div>
-          <h1>Enquiries &amp; Admission Chat</h1>
-          <p class="muted">
-            Discuss timings, fees, and learning goals safely on TutorFinder before admission is confirmed.
-          </p>
-        </div>
-      </header>
-
       <div class="safety-banner">
         <strong>Platform Safety Rule:</strong> Phone numbers, emails, and external links (WhatsApp, social handles) are automatically masked until admission is confirmed by clicking <strong>Confirm Admission</strong>.
       </div>
@@ -74,48 +66,61 @@ interface EnquiryMessageApi {
           <p><a routerLink="/find-tutors" class="btn btn-primary">Find Tutors</a></p>
         }
       } @else {
-        <div class="chat-shell">
-          <aside class="thread-list card">
-            <h2>Conversations ({{ enquiries().length }})</h2>
-            @for (e of enquiries(); track e._id) {
-              <button
-                type="button"
-                class="thread-item"
-                [class.active]="activeEnquiry()?._id === e._id"
-                (click)="selectEnquiry(e._id)"
-              >
-                <div class="thread-top">
-                  <strong>{{ isTutor() ? e.parentName : e.tutorName }}</strong>
-                  <span
-                    class="status-pill"
-                    [class.confirmed]="e.admissionStatus === 'CONFIRMED'"
-                  >
-                    {{ e.admissionStatus === 'CONFIRMED' ? 'Confirmed' : 'In Discussion' }}
-                  </span>
-                </div>
-                <span class="thread-sub">{{ e.subject }} · {{ e.classLevel }}</span>
-                @if (e.quotedFeeAmount) {
-                  <span class="thread-fee">₹{{ e.quotedFeeAmount }}</span>
-                }
-              </button>
-            }
+        <div class="messenger card">
+          <aside class="sidebar">
+            <div class="sidebar-head">
+              <h1>Chats</h1>
+              <span class="count-badge">{{ enquiries().length }}</span>
+            </div>
+            <div class="thread-list">
+              @for (e of enquiries(); track e._id) {
+                @let partner = isTutor() ? e.parentName : e.tutorName;
+                <button
+                  type="button"
+                  class="thread-item"
+                  [class.active]="activeEnquiry()?._id === e._id"
+                  (click)="selectEnquiry(e._id)"
+                >
+                  <div class="avatar">{{ initials(partner) }}</div>
+                  <div class="thread-body">
+                    <div class="thread-top">
+                      <strong>{{ partner }}</strong>
+                      <span
+                        class="status-pill"
+                        [class.confirmed]="e.admissionStatus === 'CONFIRMED'"
+                      >
+                        {{ e.admissionStatus === 'CONFIRMED' ? 'Confirmed' : 'Enquiry' }}
+                      </span>
+                    </div>
+                    <span class="thread-sub">{{ e.subject }} · {{ e.classLevel }}</span>
+                    @if (e.quotedFeeAmount) {
+                      <span class="thread-fee">₹{{ e.quotedFeeAmount }}/mo</span>
+                    }
+                  </div>
+                </button>
+              }
+            </div>
           </aside>
 
-          <div class="chat-pane card">
+          <div class="chat-pane">
             @if (activeEnquiry(); as active) {
+              @let partnerName = isTutor() ? active.parentName : active.tutorName;
               <div class="pane-head">
-                <div>
-                  <h2>{{ isTutor() ? active.parentName : active.tutorName }}</h2>
-                  <p class="muted small">
-                    {{ active.subject }} · {{ active.classLevel }} ·
-                    {{ active.arrangement === 'HOME_VISIT' ? 'Home visit' : 'Tutor location' }}
-                    @if (active.quotedFeeAmount) {
-                      <span>· Quoted ₹{{ active.quotedFeeAmount }}</span>
-                    }
-                  </p>
+                <div class="pane-partner">
+                  <div class="avatar">{{ initials(partnerName) }}</div>
+                  <div>
+                    <h2>{{ partnerName }}</h2>
+                    <p class="muted small">
+                      {{ active.subject }} · {{ active.classLevel }} ·
+                      {{ active.arrangement === 'HOME_VISIT' ? 'Home visit' : 'Tutor location' }}
+                      @if (active.quotedFeeAmount) {
+                        <span>· Quoted ₹{{ active.quotedFeeAmount }}</span>
+                      }
+                    </p>
+                  </div>
                 </div>
                 @if (active.admissionStatus === 'CONFIRMED') {
-                  <span class="status-pill confirmed">Admission Confirmed</span>
+                  <span class="status-pill confirmed">Admission Confirmed ✓</span>
                 } @else {
                   <button
                     type="button"
@@ -132,21 +137,24 @@ interface EnquiryMessageApi {
                 <div class="mask-alert">{{ maskNotice() }}</div>
               }
 
-              <div class="messages-scroll">
+              <div #messagesBox class="messages-scroll">
                 @for (m of messages(); track m._id) {
-                  <div
-                    class="msg-row"
-                    [class.mine]="m.senderUserId === currentUserId()"
-                    [class.system]="m.senderName === 'TutorFinder System'"
-                  >
-                    <div class="msg-meta">
-                      <strong>{{ m.senderName }}</strong>
-                      @if (m.wasMasked) {
-                        <span class="masked-tag">Contact masked</span>
-                      }
+                  @if (m.senderName === 'TutorFinder System') {
+                    <div class="system-pill">{{ m.body }}</div>
+                  } @else {
+                    <div class="bubble-wrap" [class.mine]="m.senderUserId === currentUserId()">
+                      <div class="bubble" [class.mine]="m.senderUserId === currentUserId()">
+                        <p class="msg-body">{{ m.body }}</p>
+                        <div class="msg-foot">
+                          <span>{{ m.senderUserId === currentUserId() ? 'You' : m.senderName }}</span>
+                          <span>· {{ m.createdAt | date: 'shortTime' }}</span>
+                          @if (m.wasMasked) {
+                            <span class="masked-tag">Masked</span>
+                          }
+                        </div>
+                      </div>
                     </div>
-                    <p class="msg-body">{{ m.body }}</p>
-                  </div>
+                  }
                 }
               </div>
 
@@ -156,16 +164,16 @@ interface EnquiryMessageApi {
                   class="field"
                   [placeholder]="
                     active.admissionStatus === 'CONFIRMED'
-                      ? 'Admission confirmed — write your message...'
-                      : 'Discuss timings & fees (phone/email/links are masked until admission is confirmed)...'
+                      ? 'Type a message...'
+                      : 'Write a message (phone/email/links masked until confirmed)...'
                   "
                 />
                 <button
                   type="submit"
-                  class="btn btn-primary"
+                  class="btn btn-primary send-btn"
                   [disabled]="chatForm.invalid || sending()"
                 >
-                  {{ sending() ? 'Sending...' : 'Send' }}
+                  {{ sending() ? '...' : 'Send' }}
                 </button>
               </form>
             }
@@ -175,37 +183,53 @@ interface EnquiryMessageApi {
     </section>
   `,
   styles: `
-    .page { padding: 28px 0 48px; display: grid; gap: 16px; }
-    .page-head h1 { font-size: 26px; margin: 0 0 4px; }
-    .safety-banner { background: var(--purple-soft); border: 1px solid #d9d5ff; color: #3c349e; padding: 12px 16px; border-radius: 12px; font-size: 13px; }
-    .chat-shell { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; }
-    .thread-list { padding: 16px; display: grid; gap: 8px; }
-    .thread-list h2 { font-size: 15px; margin: 0 0 6px; }
-    .thread-item { text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 12px; display: grid; gap: 4px; cursor: pointer; }
-    .thread-item.active { border-color: var(--purple); background: var(--purple-soft); }
-    .thread-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .page { padding: 24px 0 44px; display: grid; gap: 14px; }
+    .safety-banner { background: var(--purple-soft); border: 1px solid #d9d5ff; color: #3c349e; padding: 11px 16px; border-radius: 12px; font-size: 13px; }
+    .messenger { display: grid; grid-template-columns: 310px 1fr; padding: 0; overflow: hidden; min-height: 540px; }
+    .sidebar { border-right: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; }
+    .sidebar-head { padding: 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; background: var(--white); }
+    .sidebar-head h1 { font-size: 18px; margin: 0; }
+    .count-badge { background: var(--purple-soft); color: var(--purple); font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 20px; }
+    .thread-list { padding: 10px; display: grid; gap: 6px; overflow-y: auto; }
+    .thread-item { text-align: left; border: 1px solid transparent; background: transparent; border-radius: 12px; padding: 10px; display: flex; gap: 10px; align-items: center; cursor: pointer; }
+    .thread-item:hover { background: var(--white); }
+    .thread-item.active { background: var(--white); border-color: #d9d5ff; box-shadow: 0 2px 10px rgba(79, 70, 229, 0.08); }
+    .avatar { width: 42px; height: 42px; border-radius: 50%; background: var(--purple-soft); color: var(--purple); display: grid; place-items: center; font-weight: 800; font-size: 14px; flex-shrink: 0; }
+    .thread-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+    .thread-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .thread-top strong { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .thread-sub, .thread-fee { font-size: 12px; color: var(--muted); }
-    .status-pill { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 20px; background: #fff4e5; color: #b45309; }
+    .status-pill { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 20px; background: #fff4e5; color: #b45309; flex-shrink: 0; }
     .status-pill.confirmed { background: var(--green-soft); color: var(--green); }
-    .chat-pane { padding: 20px; display: grid; gap: 14px; }
-    .pane-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
-    .pane-head h2 { font-size: 18px; margin: 0 0 2px; }
-    .mask-alert { background: #fff4e5; border: 1px solid #f59e0b; color: #92400e; padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; }
-    .messages-scroll { display: grid; gap: 10px; max-height: 420px; overflow-y: auto; padding: 4px 2px; }
-    .msg-row { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--bg); display: grid; gap: 4px; }
-    .msg-row.mine { background: var(--purple-soft); border-color: #d9d5ff; }
-    .msg-row.system { background: var(--green-soft); border-color: #bbf7d0; }
-    .msg-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-    .masked-tag { background: #fee2e2; color: #b91c1c; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 10px; }
-    .msg-body { margin: 0; font-size: 14px; line-height: 1.5; }
-    .composer { display: flex; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
-    .field { flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--white); color: var(--ink); }
+    .chat-pane { display: flex; flex-direction: column; height: 560px; background: #f8f9fc; }
+    .pane-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px; background: var(--white); border-bottom: 1px solid var(--line); }
+    .pane-partner { display: flex; align-items: center; gap: 12px; }
+    .pane-head h2 { font-size: 16px; margin: 0 0 2px; }
+    .mask-alert { margin: 10px 16px 0; background: #fff4e5; border: 1px solid #f59e0b; color: #92400e; padding: 9px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+    .messages-scroll { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+    .system-pill { align-self: center; background: var(--green-soft); color: var(--green); font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 20px; text-align: center; }
+    .bubble-wrap { display: flex; justify-content: flex-start; }
+    .bubble-wrap.mine { justify-content: flex-end; }
+    .bubble { max-width: min(74%, 520px); background: var(--white); border: 1px solid var(--line); border-radius: 16px 16px 16px 4px; padding: 10px 14px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); }
+    .bubble.mine { background: var(--purple); border-color: var(--purple); color: var(--white); border-radius: 16px 16px 4px 16px; }
+    .msg-body { margin: 0; font-size: 14px; line-height: 1.45; word-break: break-word; }
+    .msg-foot { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 10px; opacity: 0.78; }
+    .masked-tag { background: #fee2e2; color: #b91c1c; font-weight: 800; padding: 1px 6px; border-radius: 8px; opacity: 1; }
+    .composer { display: flex; gap: 10px; padding: 12px 16px; background: var(--white); border-top: 1px solid var(--line); }
+    .field { flex: 1; border: 1px solid var(--line); border-radius: 24px; padding: 10px 16px; background: var(--bg); color: var(--ink); }
+    .send-btn { border-radius: 24px; padding: 10px 22px; }
     .small { font-size: 12px; margin: 0; }
     .muted { color: var(--muted); }
-    @media (max-width: 820px) { .chat-shell { grid-template-columns: 1fr; } }
+    @media (max-width: 820px) {
+      .messenger { grid-template-columns: 1fr; }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--line); max-height: 220px; }
+      .chat-pane { height: 480px; }
+    }
   `,
 })
 export class EnquiriesChatComponent implements OnDestroy {
+  @ViewChild('messagesBox') messagesBox?: ElementRef<HTMLDivElement>;
+
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthStore);
   private readonly route = inject(ActivatedRoute);
@@ -232,7 +256,7 @@ export class EnquiriesChatComponent implements OnDestroy {
       if (active) {
         this.loadThread(active._id, false);
       }
-    }, 5000);
+    }, 4000);
   }
 
   ngOnDestroy(): void {
@@ -247,6 +271,25 @@ export class EnquiriesChatComponent implements OnDestroy {
 
   currentUserId(): string {
     return this.auth.user()?.id ?? '';
+  }
+
+  initials(name: string): string {
+    return (
+      name
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((p) => p.charAt(0).toUpperCase())
+        .join('') || 'TF'
+    );
+  }
+
+  private scrollToBottom(): void {
+    setTimeout(() => {
+      const el = this.messagesBox?.nativeElement;
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    }, 40);
   }
 
   private loadEnquiries(): void {
@@ -280,11 +323,15 @@ export class EnquiriesChatComponent implements OnDestroy {
       .subscribe({
         next: (res) => {
           if (updateActive || this.activeEnquiry()?._id === res.enquiry._id) {
+            const prevCount = this.messages().length;
             this.activeEnquiry.set(res.enquiry);
             this.messages.set(res.messages);
             this.enquiries.update((list) =>
               list.map((item) => (item._id === res.enquiry._id ? res.enquiry : item)),
             );
+            if (updateActive || res.messages.length > prevCount) {
+              this.scrollToBottom();
+            }
           }
         },
       });
@@ -309,6 +356,7 @@ export class EnquiriesChatComponent implements OnDestroy {
           this.sending.set(false);
           this.chatForm.reset({ body: '' });
           this.messages.update((list) => [...list, res.message]);
+          this.scrollToBottom();
           if (res.wasMasked && res.notice) {
             this.maskNotice.set(res.notice);
           }

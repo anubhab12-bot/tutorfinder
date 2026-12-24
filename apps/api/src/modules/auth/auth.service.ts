@@ -18,10 +18,12 @@ import {
 import { UserDocument, UserEntity } from '../users/user.schema';
 import {
   FirebasePhoneAuthDto,
+  ForgotPasswordDto,
   GoogleAuthDto,
   LoginDto,
   RegisterDto,
   RequestOtpDto,
+  ResetPasswordDto,
   VerifyOtpDto,
 } from './auth.dto';
 import {
@@ -419,6 +421,56 @@ export class AuthService implements OnModuleInit {
     await user.save();
 
     return { user: this.sanitizeUser(user), ...tokens };
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const email = dto.email.trim().toLowerCase();
+    const phone = this.normalizePhone(dto.phone);
+    const user = await this.userModel
+      .findOne({ email, isActive: true })
+      .select('+resetTokenHash +resetTokenExpiresAt');
+
+    if (!user || !user.phone || this.normalizePhone(user.phone) !== phone) {
+      throw new UnauthorizedException(
+        'Email and registered mobile number do not match any active account.',
+      );
+    }
+
+    const code = String(randomInt(100000, 999999));
+    user.resetTokenHash = hashToken(code);
+    user.resetTokenExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await user.save();
+
+    return {
+      verified: true,
+      expiresInSeconds: 600,
+      recoveryCode: code,
+    };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const email = dto.email.trim().toLowerCase();
+    const user = await this.userModel
+      .findOne({ email, isActive: true })
+      .select('+resetTokenHash +resetTokenExpiresAt +passwordHash +refreshTokenHash');
+
+    if (
+      !user ||
+      !user.resetTokenHash ||
+      !user.resetTokenExpiresAt ||
+      user.resetTokenExpiresAt.getTime() < Date.now() ||
+      user.resetTokenHash !== hashToken(dto.recoveryCode.trim())
+    ) {
+      throw new UnauthorizedException('Invalid or expired recovery code.');
+    }
+
+    user.passwordHash = hashPassword(dto.newPassword);
+    user.resetTokenHash = null;
+    user.resetTokenExpiresAt = null;
+    user.refreshTokenHash = null;
+    await user.save();
+
+    return { reset: true };
   }
 
   async refresh(refreshToken: string) {

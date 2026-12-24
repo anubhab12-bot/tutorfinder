@@ -63,8 +63,28 @@ interface TutorMeResponse {
             <input type="email" formControlName="email" class="field" placeholder="you@gmail.com" />
           </label>
           <label>
-            <span>Password</span>
-            <input type="password" formControlName="password" class="field" placeholder="••••••••" />
+            <span class="pwd-head">
+              <span>Password</span>
+              <a routerLink="/register" class="link small-link" (click)="$event.preventDefault(); openRecovery()">
+                Forgot password?
+              </a>
+            </span>
+            <div class="pwd-wrap">
+              <input
+                [type]="showPassword() ? 'text' : 'password'"
+                formControlName="password"
+                class="field pwd-input"
+                placeholder="••••••••"
+              />
+              <button
+                type="button"
+                class="eye-btn"
+                [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+                (click)="showPassword.set(!showPassword())"
+              >
+                {{ showPassword() ? 'Hide' : 'Show' }}
+              </button>
+            </div>
           </label>
           <label>
             <span>Workspace role</span>
@@ -78,6 +98,69 @@ interface TutorMeResponse {
             {{ loading() ? 'Signing in...' : 'Sign in' }}
           </button>
         </form>
+
+        @if (recoveryOpen()) {
+          <div class="recovery-box">
+            <div class="recovery-head">
+              <strong>Reset your password</strong>
+              <button type="button" class="eye-btn" (click)="recoveryOpen.set(false)">Close</button>
+            </div>
+            @if (!recoveryCodeSent()) {
+              <form [formGroup]="forgotForm" (ngSubmit)="requestRecovery()">
+                <label>
+                  <span>Registered Gmail</span>
+                  <input type="email" formControlName="email" class="field" placeholder="you@gmail.com" />
+                </label>
+                <label>
+                  <span>Registered Mobile Number (10 digits)</span>
+                  <div class="phone-wrap">
+                    <span class="prefix">+91</span>
+                    <input
+                      type="tel"
+                      formControlName="phone"
+                      maxlength="10"
+                      inputmode="numeric"
+                      class="field phone-input"
+                      placeholder="9876543210"
+                      (input)="sanitizeRecoveryPhone($event)"
+                    />
+                  </div>
+                </label>
+                <button type="submit" class="btn btn-outline full" [disabled]="forgotForm.invalid || loading()">
+                  {{ loading() ? 'Verifying...' : 'Get Recovery Code' }}
+                </button>
+              </form>
+            } @else {
+              <form [formGroup]="resetForm" (ngSubmit)="submitReset()">
+                <label>
+                  <span>6-digit recovery code</span>
+                  <input type="text" formControlName="recoveryCode" maxlength="6" class="field" />
+                </label>
+                <label>
+                  <span>New password (8+ chars, A-z &amp; 0-9)</span>
+                  <div class="pwd-wrap">
+                    <input
+                      [type]="showResetPassword() ? 'text' : 'password'"
+                      formControlName="newPassword"
+                      class="field pwd-input"
+                      placeholder="New strong password"
+                    />
+                    <button
+                      type="button"
+                      class="eye-btn"
+                      (click)="showResetPassword.set(!showResetPassword())"
+                    >
+                      {{ showResetPassword() ? 'Hide' : 'Show' }}
+                    </button>
+                  </div>
+                </label>
+                <button type="submit" class="btn btn-primary full" [disabled]="resetForm.invalid || loading()">
+                  {{ loading() ? 'Resetting...' : 'Update Password' }}
+                </button>
+              </form>
+            }
+          </div>
+        }
 
         <p class="footer-note muted">
           New to TutorFinder? <a routerLink="/register" class="link">Create an account</a>
@@ -99,6 +182,13 @@ interface TutorMeResponse {
     label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; }
     .inline-row { display: flex; gap: 8px; }
     .field { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 11px; background: var(--white); }
+    .pwd-head { display: flex; justify-content: space-between; align-items: center; }
+    .small-link { font-size: 11px; }
+    .pwd-wrap { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--white); overflow: hidden; }
+    .pwd-input { border: 0; border-radius: 0; flex: 1; }
+    .eye-btn { border: 0; background: transparent; padding: 0 12px; font-size: 12px; font-weight: 700; color: var(--purple); cursor: pointer; }
+    .recovery-box { border: 1px solid #d9d5ff; background: var(--purple-soft); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+    .recovery-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
     .phone-wrap { flex: 1; display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--white); overflow: hidden; }
     .prefix { padding: 11px 12px; background: var(--bg); border-right: 1px solid var(--line); font-weight: 700; font-size: 13px; color: var(--ink); }
     .phone-input { border: 0; border-radius: 0; }
@@ -120,6 +210,10 @@ export class LoginComponent {
   readonly mode = signal<'email' | 'mobile'>('email');
   readonly otpSent = signal(false);
   readonly loading = signal(false);
+  readonly showPassword = signal(false);
+  readonly showResetPassword = signal(false);
+  readonly recoveryOpen = signal(false);
+  readonly recoveryCodeSent = signal(false);
   readonly statusMessage = signal('');
 
   readonly emailForm = this.fb.nonNullable.group({
@@ -127,6 +221,99 @@ export class LoginComponent {
     password: ['', [Validators.required, Validators.minLength(6)]],
     role: [UserRole.PARENT, Validators.required],
   });
+
+  readonly forgotForm = this.fb.nonNullable.group({
+    email: ['', [Validators.required, Validators.email]],
+    phone: ['', [Validators.required, Validators.pattern(/^\d{10}$/)]],
+  });
+
+  readonly resetForm = this.fb.nonNullable.group({
+    recoveryCode: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(6)]],
+    newPassword: [
+      '',
+      [
+        Validators.required,
+        Validators.minLength(8),
+        Validators.pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/),
+      ],
+    ],
+  });
+
+  openRecovery(): void {
+    this.recoveryOpen.set(true);
+    this.recoveryCodeSent.set(false);
+    this.statusMessage.set('');
+    const currentEmail = this.emailForm.controls.email.value.trim();
+    if (currentEmail) {
+      this.forgotForm.controls.email.setValue(currentEmail);
+    }
+  }
+
+  sanitizeRecoveryPhone(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const digits = input.value.replace(/\D/g, '').slice(0, 10);
+    input.value = digits;
+    this.forgotForm.controls.phone.setValue(digits, { emitEvent: false });
+  }
+
+  requestRecovery(): void {
+    if (this.forgotForm.invalid || this.loading()) return;
+    const { email, phone } = this.forgotForm.getRawValue();
+    this.loading.set(true);
+    this.statusMessage.set('');
+    this.api
+      .post<{ verified: boolean; recoveryCode: string }>('/auth/forgot-password', {
+        email: email.trim(),
+        phone: `+91${phone}`,
+      })
+      .subscribe({
+        next: (res) => {
+          this.loading.set(false);
+          this.recoveryCodeSent.set(true);
+          this.resetForm.controls.recoveryCode.setValue(res.recoveryCode);
+          this.statusMessage.set(
+            `Identity verified! Your 6-digit recovery code is ${res.recoveryCode} (valid 10 mins). Enter your new password below.`,
+          );
+        },
+        error: (err: { error?: { message?: string | string[] } }) => {
+          this.loading.set(false);
+          const msg = err?.error?.message;
+          this.statusMessage.set(
+            Array.isArray(msg) ? msg.join(', ') : (msg ?? 'Could not verify account details.'),
+          );
+        },
+      });
+  }
+
+  submitReset(): void {
+    if (this.resetForm.invalid || this.loading()) return;
+    const email = this.forgotForm.controls.email.value.trim();
+    const { recoveryCode, newPassword } = this.resetForm.getRawValue();
+    this.loading.set(true);
+    this.api
+      .post('/auth/reset-password', {
+        email,
+        recoveryCode: recoveryCode.trim(),
+        newPassword,
+      })
+      .subscribe({
+        next: () => {
+          this.loading.set(false);
+          this.recoveryOpen.set(false);
+          this.recoveryCodeSent.set(false);
+          this.emailForm.controls.email.setValue(email);
+          this.emailForm.controls.password.setValue('');
+          this.statusMessage.set('Password updated! Sign in with your new password.');
+        },
+        error: (err: { error?: { message?: string | string[] } }) => {
+          this.loading.set(false);
+          const msg = err?.error?.message;
+          this.statusMessage.set(
+            Array.isArray(msg) ? msg.join(', ') : (msg ?? 'Could not reset password.'),
+          );
+        },
+      });
+  }
 
   readonly otpForm = this.fb.nonNullable.group({
     role: [UserRole.PARENT as UserRole.PARENT | UserRole.TUTOR, Validators.required],

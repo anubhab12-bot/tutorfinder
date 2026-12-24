@@ -11,11 +11,13 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   FirebasePhoneAuthDto,
+  ForgotPasswordDto,
   GoogleAuthDto,
   LoginDto,
   RefreshTokenDto,
   RegisterDto,
   RequestOtpDto,
+  ResetPasswordDto,
   VerifyOtpDto,
 } from './auth.dto';
 import { AuthenticatedRequest, JwtAuthGuard } from './auth.guards';
@@ -65,6 +67,20 @@ export class AuthController {
   @ApiOperation({ summary: 'Verify Firebase Phone Auth ID token and issue access + refresh tokens' })
   firebasePhoneAuth(@Body() dto: FirebasePhoneAuthDto) {
     return this.authService.firebasePhoneAuth(dto);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify email + registered phone and issue a 10-min recovery code' })
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto);
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reset account password using a valid recovery code' })
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
   }
 
   @Post('refresh')
