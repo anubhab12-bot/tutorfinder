@@ -81,6 +81,9 @@ export class EnquiryMessageEntity {
   @Prop({ type: String, default: null })
   stickerId?: string | null;
 
+  @Prop({ type: String, default: null })
+  gifUrl?: string | null;
+
   @Prop({ default: false })
   wasMasked!: boolean;
 }
