@@ -380,6 +380,8 @@ export class AppComponent {
   readonly respondingCarryover = signal(false);
   readonly carryoverStatus = signal('');
   private lastCheckedUserId = '';
+  private readonly dismissedBatchIds = new Set<string>();
+  private carryoverPollHandle: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     effect(() => {
@@ -393,11 +395,21 @@ export class AppComponent {
       ) {
         this.lastCheckedUserId = '';
         this.activeCarryoverPopup.set(null);
+        if (this.carryoverPollHandle) {
+          clearInterval(this.carryoverPollHandle);
+          this.carryoverPollHandle = null;
+        }
         return;
       }
       if (user.id !== this.lastCheckedUserId) {
         this.lastCheckedUserId = user.id;
         this.checkCarryoverPrompts();
+        if (!this.carryoverPollHandle) {
+          this.carryoverPollHandle = setInterval(
+            () => this.checkCarryoverPrompts(),
+            20000,
+          );
+        }
       }
     });
   }
@@ -407,14 +419,22 @@ export class AppComponent {
       .get<{ items: RootCarryoverItem[] }>('/tutors/my-carryover-requests')
       .subscribe({
         next: (res) => {
-          const pending = (res.items ?? []).filter((i) => i.myDecision === null);
+          const pending = (res.items ?? []).filter(
+            (i) => i.myDecision === null && !this.dismissedBatchIds.has(i.batchId),
+          );
           this.carryoverQueue.set(pending);
-          this.activeCarryoverPopup.set(pending[0] ?? null);
+          if (!this.activeCarryoverPopup()) {
+            this.activeCarryoverPopup.set(pending[0] ?? null);
+          }
         },
       });
   }
 
   dismissCarryoverPopup(): void {
+    const cur = this.activeCarryoverPopup();
+    if (cur) {
+      this.dismissedBatchIds.add(cur.batchId);
+    }
     this.activeCarryoverPopup.set(null);
   }
 

@@ -1373,12 +1373,26 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     if (!batch) throw new NotFoundException('Batch not found.');
 
     const userId = req.user!.sub;
-    const mySeat = (batch.bookedSeats ?? []).find(
+    let mySeat = (batch.bookedSeats ?? []).find(
       (s) => s.parentUserId === userId,
     );
-    if (!mySeat) {
-      throw new ForbiddenException('You do not have a booked seat in this batch.');
+    let confirmedEnquiryName = '';
+    if (!mySeat && this.enquiryModel) {
+      const confirmedEnq = await this.enquiryModel
+        .findOne({
+          parentUserId: userId,
+          tutorId: String(profile._id),
+          admissionStatus: 'CONFIRMED',
+        })
+        .lean();
+      if (confirmedEnq) {
+        confirmedEnquiryName = confirmedEnq.parentName;
+      }
     }
+    if (!mySeat && !confirmedEnquiryName) {
+      throw new ForbiddenException('You do not have a booked seat or confirmed admission in this batch.');
+    }
+    const studentName = mySeat?.studentName || confirmedEnquiryName || 'Student';
 
     const responses = batch.carryoverResponses ?? [];
     const existingIdx = responses.findIndex((r) => r.parentUserId === userId);
@@ -1396,20 +1410,40 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     let nextClassLevel = inferNextClassLevel(batch.classLevel, batch.batchName);
 
     if (dto.decision === 'YES') {
-      const promo = promoteSeatToNextClass(
-        profile.batches,
-        batchId,
-        mySeat.seatNumber,
-        { keepSourceSeat: true },
-      );
-      targetBatchName = promo.targetBatchName;
-      assignedSeatNumber = promo.assignedSeatNumber;
-      nextClassLevel = promo.nextClassLevel;
+      if (mySeat) {
+        const promo = promoteSeatToNextClass(
+          profile.batches,
+          batchId,
+          mySeat.seatNumber,
+          { keepSourceSeat: true },
+        );
+        targetBatchName = promo.targetBatchName;
+        assignedSeatNumber = promo.assignedSeatNumber;
+        nextClassLevel = promo.nextClassLevel;
+      } else {
+        // Confirmed guardian without a source seat in bookedSeats: temporarily add & promote
+        batch.bookedSeats.push({
+          seatNumber: batch.carryoverCount + batch.newSeatsToAdd + 1,
+          parentUserId: userId,
+          studentName,
+          bookedAt: new Date(),
+        });
+        const tempSeatNum = batch.bookedSeats[batch.bookedSeats.length - 1].seatNumber;
+        const promo = promoteSeatToNextClass(
+          profile.batches,
+          batchId,
+          tempSeatNum,
+          { keepSourceSeat: false },
+        );
+        targetBatchName = promo.targetBatchName;
+        assignedSeatNumber = promo.assignedSeatNumber;
+        nextClassLevel = promo.nextClassLevel;
+      }
     }
 
     const entry = {
       parentUserId: userId,
-      studentName: mySeat.studentName,
+      studentName,
       decision: dto.decision,
       respondedAt: new Date(),
       targetBatchName,
@@ -1430,12 +1464,12 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
         type: 'SEAT_BOOKED',
         title:
           dto.decision === 'YES'
-            ? `Carryover YES: ${mySeat.studentName} → ${nextClassLevel}`
-            : `Carryover NO: ${mySeat.studentName}`,
+            ? `Carryover YES: ${studentName} → ${nextClassLevel}`
+            : `Carryover NO: ${studentName}`,
         body:
           dto.decision === 'YES'
-            ? `${mySeat.studentName}'s guardian agreed to carry over. Seat S${assignedSeatNumber} was automatically booked in ${targetBatchName}.`
-            : `${mySeat.studentName}'s guardian declined carryover to ${nextClassLevel}.`,
+            ? `${studentName}'s guardian agreed to carry over. Seat S${assignedSeatNumber} was automatically booked in ${targetBatchName}.`
+            : `${studentName}'s guardian declined carryover to ${nextClassLevel}.`,
         link: `/tutor/${String(profile._id)}`,
       });
     }
@@ -1456,8 +1490,21 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
   async myCarryoverRequests(@Req() req: AuthenticatedRequest) {
     const userId = req.user!.sub;
     const today = new Date().toISOString().slice(0, 10);
+
+    const confirmedEnquiries = this.enquiryModel
+      ? await this.enquiryModel
+          .find({ parentUserId: userId, admissionStatus: 'CONFIRMED' })
+          .lean()
+      : [];
+    const confirmedTutorIds = Array.from(
+      new Set(confirmedEnquiries.map((e) => e.tutorId).filter(Boolean)),
+    );
+
     const profiles = await this.tutorModel.find({
-      'batches.bookedSeats.parentUserId': userId,
+      $or: [
+        { 'batches.bookedSeats.parentUserId': userId },
+        ...(confirmedTutorIds.length ? [{ _id: { $in: confirmedTutorIds } }] : []),
+      ],
     });
 
     const items: {
@@ -1476,11 +1523,14 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
 
     for (const profile of profiles) {
       await this.syncScheduledCarryoverPrompts(profile);
+      const confirmedForTutor = confirmedEnquiries.find(
+        (e) => e.tutorId === String(profile._id),
+      );
       for (const b of profile.batches ?? []) {
         const mySeat = (b.bookedSeats ?? []).find(
           (s) => s.parentUserId === userId,
         );
-        if (!mySeat) continue;
+        if (!mySeat && !confirmedForTutor) continue;
         const isDue =
           Boolean(b.carryoverPromptSent) || this.isCarryoverDue(b.carryoverAskDate);
         if (!isDue) continue;
@@ -1494,7 +1544,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
           batchName: b.batchName,
           currentClassLevel: b.classLevel || '',
           nextClassLevel: inferNextClassLevel(b.classLevel, b.batchName),
-          studentName: mySeat.studentName,
+          studentName: mySeat?.studentName || confirmedForTutor?.parentName || 'Student',
           carryoverAskDate: b.carryoverAskDate || today,
           myDecision: resp?.decision ?? null,
           targetBatchName: resp?.targetBatchName,
