@@ -101,13 +101,26 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
                 <span class="tag">{{ s }}</span>
               }
             </div>
-            <p class="bio">{{ t.bio }}</p>
+            <p class="bio">
+              {{ plainBioPreview(t.bio) }}
+              <a
+                [routerLink]="auth.isAuthenticated() ? ['/tutor', t.id] : ['/login']"
+                class="see-more-link"
+              >
+                See more →
+              </a>
+            </p>
             <div class="cardfoot">
               <div>
                 <strong class="price">₹{{ t.startingFee }}</strong>
                 <span class="muted"> / month</span>
               </div>
-              <a [routerLink]="['/tutor', t.id]" class="btn btn-outline">View profile</a>
+              <a
+                [routerLink]="auth.isAuthenticated() ? ['/tutor', t.id] : ['/login']"
+                class="btn btn-outline"
+              >
+                {{ auth.isAuthenticated() ? 'View profile →' : 'Sign in to view →' }}
+              </a>
             </div>
           </article>
         }
@@ -254,7 +267,8 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
       font-size: 11px;
       font-weight: 700;
     }
-    .bio { color: var(--muted); font-size: 13px; margin: 12px 0; }
+    .bio { color: var(--muted); font-size: 13px; margin: 12px 0; line-height: 1.5; }
+    .see-more-link { color: var(--purple); font-weight: 700; margin-left: 4px; white-space: nowrap; }
     .cardfoot {
       display: flex;
       justify-content: space-between;
@@ -273,7 +287,7 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
 })
 export class HomeComponent implements OnInit {
   private readonly router = inject(Router);
-  private readonly auth = inject(AuthStore);
+  readonly auth = inject(AuthStore);
   readonly catalog = inject(TutorCatalogService);
 
   subject = '';
@@ -318,6 +332,15 @@ export class HomeComponent implements OnInit {
     this.catalog.setSearchCenter(coords.lat, coords.lng);
     this.located.set(true);
     this.locationLabel.set(`Selected spot (${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)})`);
+  }
+
+  plainBioPreview(raw: string): string {
+    const clean = (raw ?? '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (clean.length <= 115) return clean;
+    return `${clean.slice(0, 115).trimEnd()}...`;
   }
 
   goSearch(): void {
