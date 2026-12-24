@@ -268,7 +268,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
               </div>
 
               <div class="group-box batch-setup">
-                <span class="label-title">Initial Batch &amp; Seat Booking Setup (students can join up to 3 months from start date)</span>
+                <span class="label-title">Initial Batch &amp; Seat Booking Setup (admission open for first 3 months · students join from start date)</span>
                 <div class="two-col">
                   <label>
                     <span>Batch name</span>

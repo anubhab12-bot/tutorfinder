@@ -280,14 +280,57 @@ export class TutorCatalogService {
   readonly enquiries = signal<EnquiryRecord[]>([]);
 
   readonly subjects = [
+    // Sciences & Mathematics
     'Mathematics',
     'Physics',
     'Chemistry',
     'Biology',
-    'English',
+    'General Science',
+    'Environmental Science (EVS)',
+    'Statistics',
+    'Biotechnology',
+    // Computer & Technology
     'Computer Science',
+    'Informatics Practices',
+    'Coding & Python',
+    'Web Development',
+    'Data Science & AI',
+    // Languages & Literature
+    'English',
+    'Hindi',
+    'Bengali',
+    'Sanskrit',
+    'French',
+    'German',
+    'Spanish',
+    // Commerce & Management
     'Accountancy',
+    'Business Studies',
     'Economics',
+    'Commerce',
+    'Finance & Taxation',
+    'Entrepreneurship',
+    // Humanities & Social Sciences
+    'History',
+    'Geography',
+    'Political Science',
+    'Civics',
+    'Sociology',
+    'Psychology',
+    'Philosophy',
+    'Legal Studies',
+    'Home Science',
+    // Arts, Music, Dance & Co-Curricular
+    'Dance (Classical & Contemporary)',
+    'Singing & Vocal Music',
+    'Instrumental Music (Guitar / Piano / Tabla)',
+    'Drawing & Painting',
+    'Art & Craft',
+    'Drama & Theatre',
+    'Spoken English & Public Speaking',
+    'Chess',
+    'Yoga & Fitness',
+    'Competitive Exam Prep (JEE / NEET / Olympiad)',
   ];
   readonly classes = [
     'Class 1-5',
