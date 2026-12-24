@@ -9,7 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { UserRole } from '@tutorfinder/contracts';
-import { randomInt } from 'crypto';
+import { createVerify, randomInt } from 'crypto';
 import { Model } from 'mongoose';
 import {
   ParentProfileDocument,
@@ -17,6 +17,7 @@ import {
 } from '../parents/parent.schema';
 import { UserDocument, UserEntity } from '../users/user.schema';
 import {
+  FirebasePhoneAuthDto,
   GoogleAuthDto,
   LoginDto,
   RegisterDto,
@@ -34,6 +35,7 @@ import {
 @Injectable()
 export class AuthService implements OnModuleInit {
   private readonly logger = new Logger(AuthService.name);
+  private firebaseCertsCache: { certs: Record<string, string>; expiresAt: number } | null = null;
 
   constructor(
     @InjectModel(UserEntity.name) private readonly userModel: Model<UserDocument>,
@@ -300,6 +302,116 @@ export class AuthService implements OnModuleInit {
     }
     if (dto.role) {
       user.role = dto.role;
+    }
+
+    const tokens = this.issueTokens(user);
+    user.refreshTokenHash = hashToken(tokens.refreshToken);
+    await user.save();
+
+    return { user: this.sanitizeUser(user), ...tokens };
+  }
+
+  private async getFirebaseCerts(): Promise<Record<string, string>> {
+    if (this.firebaseCertsCache && this.firebaseCertsCache.expiresAt > Date.now()) {
+      return this.firebaseCertsCache.certs;
+    }
+    const res = await fetch(
+      'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com',
+    );
+    if (!res.ok) {
+      throw new UnauthorizedException('Unable to fetch Firebase verification certificates.');
+    }
+    const certs = (await res.json()) as Record<string, string>;
+    const cc = res.headers.get('cache-control') ?? '';
+    const maxAgeMatch = cc.match(/max-age=(\d+)/);
+    const ttlMs = (maxAgeMatch ? Number(maxAgeMatch[1]) : 3600) * 1000;
+    this.firebaseCertsCache = { certs, expiresAt: Date.now() + ttlMs };
+    return certs;
+  }
+
+  async firebasePhoneAuth(dto: FirebasePhoneAuthDto) {
+    const projectId = this.config.get<string>('FIREBASE_PROJECT_ID')?.trim();
+    if (!projectId) {
+      throw new BadRequestException(
+        'Firebase Phone Auth is not configured on this server yet (set FIREBASE_PROJECT_ID).',
+      );
+    }
+
+    const parts = dto.idToken.split('.');
+    if (parts.length !== 3) {
+      throw new UnauthorizedException('Invalid Firebase ID token format.');
+    }
+    const [headerB64, payloadB64, sigB64] = parts;
+    const decodeJson = <T>(seg: string): T => {
+      const padded = seg.replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(Buffer.from(padded, 'base64').toString('utf8')) as T;
+    };
+
+    let header: { alg?: string; kid?: string };
+    let payload: {
+      aud?: string;
+      iss?: string;
+      sub?: string;
+      exp?: number;
+      iat?: number;
+      phone_number?: string;
+    };
+    try {
+      header = decodeJson(headerB64);
+      payload = decodeJson(payloadB64);
+    } catch {
+      throw new UnauthorizedException('Malformed Firebase ID token.');
+    }
+
+    if (header.alg !== 'RS256' || !header.kid) {
+      throw new UnauthorizedException('Unsupported Firebase token algorithm.');
+    }
+    const certs = await this.getFirebaseCerts();
+    const cert = certs[header.kid];
+    if (!cert) {
+      throw new UnauthorizedException('Firebase signing key not found.');
+    }
+
+    const verifier = createVerify('RSA-SHA256');
+    verifier.update(`${headerB64}.${payloadB64}`);
+    const sigBuf = Buffer.from(sigB64.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+    if (!verifier.verify(cert, sigBuf)) {
+      throw new UnauthorizedException('Invalid Firebase token signature.');
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (
+      payload.aud !== projectId ||
+      payload.iss !== `https://securetoken.google.com/${projectId}` ||
+      !payload.sub ||
+      !payload.exp ||
+      payload.exp < nowSec ||
+      !payload.iat ||
+      payload.iat > nowSec + 300 ||
+      !payload.phone_number
+    ) {
+      throw new UnauthorizedException('Firebase Phone token claims validation failed.');
+    }
+
+    const phone = this.normalizePhone(payload.phone_number);
+    let user = await this.userModel
+      .findOne({ phone, isActive: true })
+      .select('+refreshTokenHash');
+
+    if (!user) {
+      user = await this.userModel.create({
+        fullName: dto.fullName?.trim() || `User ${phone.slice(-4)}`,
+        phone,
+        authProvider: 'MOBILE_OTP',
+        role: dto.role ?? UserRole.PARENT,
+        phoneVerified: true,
+        isActive: true,
+      });
+    } else {
+      user.phoneVerified = true;
+      if (dto.fullName?.trim() && user.fullName.startsWith('User ')) {
+        user.fullName = dto.fullName.trim();
+      }
     }
 
     const tokens = this.issueTokens(user);
