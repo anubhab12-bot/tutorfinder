@@ -244,7 +244,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
     .page-head h1 { font-size: 30px; }
     .page-head p { margin: 4px 0 0; }
-    .head-actions { display: flex; gap: 10px; align-items: center; }
+    .head-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .suggest-banner { background: var(--purple-soft); border: 1px solid #d7d2ff; color: #362e94; padding: 12px 16px; border-radius: 12px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
     .filters { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 12px; padding: 16px; }
     .coed-bar { margin-bottom: 18px; }
@@ -278,6 +278,10 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
       .mobile-toggle { display: flex; }
       .hidden-mobile { display: none; }
       .map-col { position: static; }
+    }
+    @media (max-width: 540px) {
+      .page-head h1 { font-size: 24px; }
+      .filters { grid-template-columns: 1fr; }
     }
   `,
 })

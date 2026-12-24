@@ -331,7 +331,7 @@ interface ChatMessage {
     .chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
     .chip { border: 1px solid var(--line); background: var(--white); padding: 7px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .chip.active { background: var(--purple); color: var(--white); border-color: var(--purple); }
-    .directory-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+    .directory-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; }
     .group-card { display: grid; gap: 10px; }
     .group-top { display: flex; justify-content: space-between; align-items: center; }
     .group-link { color: var(--ink); }
@@ -342,7 +342,7 @@ interface ChatMessage {
     .community-banner { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
     .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin: 0 3px; }
     .ws-badge { margin-left: 6px; font-size: 10px; font-weight: 800; background: var(--green-soft); color: var(--green); padding: 2px 7px; border-radius: 20px; }
-    .tab-bar { display: flex; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+    .tab-bar { display: flex; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 8px; overflow-x: auto; white-space: nowrap; }
     .tab-bar button { border: 0; background: transparent; padding: 9px 16px; border-radius: 10px; font-weight: 700; color: var(--muted); cursor: pointer; }
     .tab-bar button.active { background: var(--purple-soft); color: var(--purple); }
     .sort-bar { display: flex; align-items: center; gap: 8px; }
@@ -365,6 +365,7 @@ interface ChatMessage {
     .comment p { margin: 2px 0 0; font-size: 13px; }
     .c-meta { font-size: 11px; color: var(--muted); }
     .reply-row, .chat-input { display: flex; gap: 10px; }
+    .reply-row input, .chat-input input { flex: 1; min-width: 0; }
     .stream { display: grid; }
     .stream-row { display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
     .stream-row:last-child { border-bottom: 0; }
@@ -377,6 +378,10 @@ interface ChatMessage {
     .small { font-size: 12px; margin: 0; }
     .muted { color: var(--muted); }
     @media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
+    @media (max-width: 600px) {
+      .reddit-post { grid-template-columns: 36px 1fr; gap: 8px; padding: 10px; }
+      .reply-row, .chat-input { flex-direction: column; }
+    }
   `,
 })
 export class CommunityComponent implements OnInit, OnDestroy {

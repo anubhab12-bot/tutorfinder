@@ -365,15 +365,22 @@ const CHAT_STICKERS: ChatSticker[] = [
     @keyframes tfWiggle { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
     @keyframes tfPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
     @keyframes tfPop { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.12) rotate(6deg); } }
-    .composer { display: flex; gap: 10px; padding: 12px 16px; background: var(--white); border-top: 1px solid var(--line); align-items: center; }
-    .field { flex: 1; border: 1px solid var(--line); border-radius: 24px; padding: 10px 16px; background: var(--bg); color: var(--ink); }
-    .send-btn { border-radius: 24px; padding: 10px 22px; }
+    .composer { display: flex; gap: 8px; padding: 10px 12px; background: var(--white); border-top: 1px solid var(--line); align-items: center; }
+    .field { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 24px; padding: 10px 14px; background: var(--bg); color: var(--ink); }
+    .send-btn { border-radius: 24px; padding: 10px 18px; flex-shrink: 0; }
     .small { font-size: 12px; margin: 0; }
     .muted { color: var(--muted); }
     @media (max-width: 820px) {
       .messenger { grid-template-columns: 1fr; }
       .sidebar { border-right: 0; border-bottom: 1px solid var(--line); max-height: 220px; }
-      .chat-pane { height: 480px; }
+      .chat-pane { height: min(70vh, 520px); }
+      .bubble { max-width: 88%; }
+      .gif-grid, .sticker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 520px) {
+      .gif-grid, .sticker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .composer { padding: 8px 10px; gap: 6px; }
+      .send-btn { padding: 9px 14px; }
     }
   `,
 })
