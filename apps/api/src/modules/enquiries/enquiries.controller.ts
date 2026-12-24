@@ -115,6 +115,29 @@ export class EnquiriesController {
 
     const parentUser = await this.userModel.findById(req.user!.sub).lean();
     const parentName = parentUser?.fullName ?? 'Parent';
+    const existing = await this.enquiryModel.findOne({
+      parentUserId: req.user!.sub,
+      tutorId: String(tutor._id),
+    });
+
+    if (existing) {
+      const isConfirmed = existing.admissionStatus === 'CONFIRMED';
+      const maskedFollowup = maskContactInfo(dto.message.trim(), isConfirmed);
+      await this.messageModel.create({
+        enquiryId: String(existing._id),
+        senderUserId: req.user!.sub,
+        senderRole: UserRole.PARENT,
+        senderName: parentName,
+        body: maskedFollowup.text,
+        wasMasked: maskedFollowup.wasMasked,
+      });
+      existing.subject = dto.subject;
+      existing.classLevel = dto.classLevel;
+      existing.arrangement = dto.arrangement;
+      await existing.save();
+      return { enquiry: existing, wasMasked: maskedFollowup.wasMasked };
+    }
+
     const maskedInitial = maskContactInfo(dto.message.trim(), false);
 
     const matchingFee = tutor.fees.find(
@@ -170,11 +193,17 @@ export class EnquiriesController {
   @Get('my')
   @ApiOperation({ summary: 'List enquiries owned by authenticated parent or tutor' })
   async myEnquiries(@Req() req: AuthenticatedRequest) {
-    const role = req.user!.role as UserRole;
-    const filter =
-      role === UserRole.TUTOR
-        ? { tutorUserId: req.user!.sub }
-        : { parentUserId: req.user!.sub };
+    const userId = req.user!.sub;
+    const tutorProfile = await this.tutorModel.findOne({ userId }).lean();
+    const filter = tutorProfile
+      ? {
+          $or: [
+            { tutorUserId: userId },
+            { tutorId: String(tutorProfile._id) },
+            { parentUserId: userId },
+          ],
+        }
+      : { parentUserId: userId };
     return this.enquiryModel.find(filter).sort({ updatedAt: -1, createdAt: -1 }).limit(100);
   }
 
