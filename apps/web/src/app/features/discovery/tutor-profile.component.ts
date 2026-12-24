@@ -195,18 +195,22 @@ interface PublicTutorApiResponse {
                   </p>
                 </div>
                 @if (isOwnProfile()) {
-                  <button
-                    type="button"
-                    class="btn btn-outline"
-                    (click)="showBatchEditor.set(!showBatchEditor())"
-                  >
-                    {{ showBatchEditor() ? 'Close Batch Editor' : '+ Add / Edit Batch Seats' }}
-                  </button>
+                  <div class="batch-owner-btns">
+                    <button type="button" class="btn btn-outline" (click)="openAddBatch()">
+                      + Add Batch
+                    </button>
+                  </div>
                 }
               </div>
 
               @if (isOwnProfile() && showBatchEditor()) {
                 <form [formGroup]="batchForm" (ngSubmit)="saveBatch()" class="batch-editor">
+                  <div class="editor-title-row">
+                    <strong>{{ editingBatchId() ? 'Edit Batch & Seats' : 'Add New Batch' }}</strong>
+                    <button type="button" class="see-more-btn" (click)="showBatchEditor.set(false)">
+                      Cancel
+                    </button>
+                  </div>
                   <div class="two-col">
                     <label>
                       <span>Batch name</span>
@@ -277,9 +281,16 @@ interface PublicTutorApiResponse {
                       <strong>{{ b.bookingEndDate | date: 'mediumDate' }}</strong>
                       (3 months)
                     </span>
-                    <span class="window-pill" [class.closed]="!isBatchWindowOpen(b)">
-                      {{ isBatchWindowOpen(b) ? 'Booking Open' : 'Window Closed' }}
-                    </span>
+                    <div class="window-actions">
+                      <span class="window-pill" [class.closed]="!isBatchWindowOpen(b)">
+                        {{ isBatchWindowOpen(b) ? 'Booking Open' : 'Window Closed' }}
+                      </span>
+                      @if (isOwnProfile()) {
+                        <button type="button" class="edit-batch-btn" (click)="openEditBatch(b)">
+                          Edit Batch
+                        </button>
+                      }
+                    </div>
                   </div>
 
                   <div class="bms-stage">
@@ -539,6 +550,9 @@ interface PublicTutorApiResponse {
     .batch-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
     .batch-head h2 { margin-bottom: 4px; }
     .batch-editor { border: 1px solid #d9d5ff; background: var(--purple-soft); border-radius: 14px; padding: 14px; display: grid; gap: 10px; margin-bottom: 16px; }
+    .editor-title-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+    .window-actions { display: flex; align-items: center; gap: 8px; }
+    .edit-batch-btn { border: 1px solid var(--purple); background: var(--white); color: var(--purple); border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: 700; cursor: pointer; }
     .batch-editor .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .batch-editor label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; }
     .batch-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -610,6 +624,7 @@ export class TutorProfileComponent {
   readonly bookingMessage = signal('');
   readonly bookingError = signal('');
   readonly showBatchEditor = signal(false);
+  readonly editingBatchId = signal<string | null>(null);
   readonly savingBatch = signal(false);
   readonly isOwnProfile = computed(() => {
     const user = this.auth.user();
@@ -807,6 +822,32 @@ export class TutorProfileComponent {
     return seats;
   }
 
+  openAddBatch(): void {
+    this.editingBatchId.set(null);
+    this.batchForm.reset({
+      batchName: 'New Tuition Batch',
+      daysPerWeek: 2,
+      scheduleDays: 'Tue, Fri · 6:00 PM',
+      bookingStartDate: new Date().toISOString().slice(0, 10),
+      carryoverCount: 0,
+      newSeatsToAdd: 6,
+    });
+    this.showBatchEditor.set(true);
+  }
+
+  openEditBatch(b: TutorBatchView): void {
+    this.editingBatchId.set(b.batchId);
+    this.batchForm.patchValue({
+      batchName: b.batchName,
+      daysPerWeek: b.daysPerWeek,
+      scheduleDays: b.scheduleDays,
+      bookingStartDate: b.bookingStartDate,
+      carryoverCount: b.carryoverCount,
+      newSeatsToAdd: b.newSeatsToAdd,
+    });
+    this.showBatchEditor.set(true);
+  }
+
   saveBatch(): void {
     if (this.batchForm.invalid || this.savingBatch()) return;
     const v = this.batchForm.getRawValue();
@@ -814,6 +855,7 @@ export class TutorProfileComponent {
     this.bookingError.set('');
     this.api
       .post<TutorBatchView[]>('/tutors/batches', {
+        ...(this.editingBatchId() ? { batchId: this.editingBatchId()! } : {}),
         batchName: v.batchName.trim(),
         daysPerWeek: Number(v.daysPerWeek) || 2,
         scheduleDays: v.scheduleDays.trim(),
@@ -825,10 +867,14 @@ export class TutorProfileComponent {
         next: (batches) => {
           this.savingBatch.set(false);
           this.showBatchEditor.set(false);
+          const editedId = this.editingBatchId();
+          this.editingBatchId.set(null);
           const current = this.tutor();
           if (current) {
             this.tutor.set({ ...current, batches });
-            if (batches.length > 0) {
+            if (editedId) {
+              this.selectedBatchId.set(editedId);
+            } else if (batches.length > 0) {
               this.selectedBatchId.set(batches[batches.length - 1].batchId);
             }
           }

@@ -577,6 +577,92 @@ export class TutorOnboardingComponent {
     bio: [''],
   });
 
+  constructor() {
+    const token = this.auth.accessToken();
+    if (token && !token.startsWith('preview-')) {
+      this.api.get<{
+        displayName?: string;
+        yearsExperience?: number;
+        schooling?: string;
+        qualifications?: string[];
+        commitment?: TutorCommitment;
+        partTimeOccupation?: TutorOccupation | null;
+        customJobTitle?: string;
+        profilePhotoUrl?: string;
+        subjects?: string[];
+        classes?: string[];
+        boards?: string[];
+        arrangements?: TeachingArrangement[];
+        batchSizes?: BatchSize[];
+        batchGenderMode?: BatchGenderMode;
+        availableTimeSlots?: string[];
+        fees?: { amount: number; billingUnit: string }[];
+        areaLabel?: string;
+        serviceRadiusKm?: number;
+        bio?: string;
+        batches?: {
+          batchName: string;
+          daysPerWeek: number;
+          scheduleDays: string;
+          bookingStartDate: string;
+          carryoverCount: number;
+          newSeatsToAdd: number;
+        }[];
+      }>('/tutors/me').subscribe({
+        next: (doc) => {
+          if (doc.profilePhotoUrl) {
+            this.photoPreview.set(doc.profilePhotoUrl);
+          }
+          const arrangements = doc.arrangements ?? [];
+          const teachingMode =
+            arrangements.includes(TeachingArrangement.HOME_VISIT) &&
+            arrangements.includes(TeachingArrangement.TUTOR_LOCATION)
+              ? 'BOTH'
+              : arrangements[0] === TeachingArrangement.TUTOR_LOCATION
+                ? 'TUTOR_LOCATION'
+                : 'HOME_VISIT';
+          const firstBatch = doc.batches?.[0];
+          this.form.patchValue({
+            displayName: doc.displayName ?? this.form.controls.displayName.value,
+            yearsExperience: doc.yearsExperience ?? 0,
+            schooling: doc.schooling ?? '',
+            qualification: doc.qualifications?.[0] ?? '',
+            commitment: doc.commitment ?? TutorCommitment.FULL_TIME,
+            partTimeOccupation: doc.partTimeOccupation ?? TutorOccupation.ASPIRANT_STUDENT,
+            customJobTitle: doc.customJobTitle ?? '',
+            subjects: (doc.subjects ?? []).join(', '),
+            classes: (doc.classes ?? []).join(', '),
+            boards: (doc.boards ?? []).join(', ') || 'CBSE, ICSE',
+            teachingMode,
+            feeAmount: doc.fees?.[0]?.amount ?? 4000,
+            billingUnit: doc.fees?.[0]?.billingUnit ?? 'MONTHLY',
+            batchSmall: doc.batchSizes?.includes(BatchSize.SMALL_GROUP) ?? true,
+            batchMedium: doc.batchSizes?.includes(BatchSize.MEDIUM_GROUP) ?? false,
+            batchLarge: doc.batchSizes?.includes(BatchSize.LARGE_GROUP) ?? false,
+            batchGenderMode: doc.batchGenderMode ?? BatchGenderMode.CO_ED,
+            availableTimeSlot: doc.availableTimeSlots?.[0] ?? 'Evening (5 PM – 8 PM)',
+            areaLabel: doc.areaLabel ?? '',
+            radiusKm: doc.serviceRadiusKm ?? 5,
+            bio: doc.bio ?? '',
+            ...(firstBatch
+              ? {
+                  batchName: firstBatch.batchName,
+                  daysPerWeek: firstBatch.daysPerWeek,
+                  scheduleDays: firstBatch.scheduleDays,
+                  bookingStartDate: firstBatch.bookingStartDate,
+                  carryoverCount: firstBatch.carryoverCount,
+                  newSeatsToAdd: firstBatch.newSeatsToAdd,
+                }
+              : {}),
+          });
+        },
+        error: () => {
+          // New tutor — keep defaults
+        },
+      });
+    }
+  }
+
   nextStep(): void {
     const next = this.step() + 1;
     this.step.set(next);
