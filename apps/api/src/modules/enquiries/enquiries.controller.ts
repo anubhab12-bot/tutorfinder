@@ -33,6 +33,7 @@ import {
 import { NotificationsService } from '../notifications/notifications.service';
 import { TutorProfileDocument, TutorProfileEntity } from '../tutors/tutor.schema';
 import { UserDocument, UserEntity } from '../users/user.schema';
+import { analyzeAdmissionIntent } from './admission-intent.util';
 import { maskContactInfo } from './contact-masker.util';
 import {
   EnquiryDocument,
@@ -92,6 +93,18 @@ class SendEnquiryMessageDto {
   @IsString()
   @MaxLength(500)
   gifUrl?: string;
+}
+
+class ConfirmAdmissionDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  classLevel?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  subject?: string;
 }
 
 @ApiTags('Enquiries')
@@ -315,7 +328,13 @@ export class EnquiriesController {
         ? { ...m, body: masked.text, wasMasked: true }
         : m;
     });
-    return { enquiry, messages };
+    const tutor = await this.tutorModel.findById(enquiry.tutorId).select('subjects').lean();
+    const detectedIntent = analyzeAdmissionIntent(
+      messages,
+      enquiry,
+      tutor?.subjects ?? [],
+    );
+    return { enquiry, messages, detectedIntent };
   }
 
   @Post(':id/messages')
@@ -390,18 +409,35 @@ export class EnquiriesController {
       });
     }
 
+    const allMessages = await this.messageModel
+      .find({ enquiryId: String(enquiry._id) })
+      .sort({ createdAt: 1 })
+      .limit(200)
+      .lean();
+    const tutor = await this.tutorModel.findById(enquiry.tutorId).select('subjects').lean();
+    const detectedIntent = analyzeAdmissionIntent(
+      allMessages,
+      enquiry,
+      tutor?.subjects ?? [],
+    );
+
     return {
       message,
       wasMasked: masked.wasMasked,
       notice: masked.wasMasked
         ? 'Sharing phone numbers, emails, addresses, or external links is prohibited. Everything must be done via TutorFinder.'
         : null,
+      detectedIntent,
     };
   }
 
   @Patch(':id/confirm-admission')
-  @ApiOperation({ summary: 'Confirm admission so parent & tutor can exchange direct details' })
-  async confirmAdmission(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+  @ApiOperation({ summary: 'Confirm admission (or additional class seat) in chat' })
+  async confirmAdmission(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() dto?: ConfirmAdmissionDto,
+  ) {
     const enquiry = await this.enquiryModel.findById(id);
     if (!enquiry) {
       throw new NotFoundException('Enquiry not found.');
@@ -411,16 +447,21 @@ export class EnquiriesController {
       throw new ForbiddenException('You do not own this enquiry.');
     }
 
+    const targetClassLevel = dto?.classLevel?.trim() || enquiry.classLevel;
+    const targetSubject = dto?.subject?.trim() || enquiry.subject;
+
     enquiry.admissionStatus = 'CONFIRMED';
     enquiry.status = EnquiryStatus.ACCEPTED;
-    enquiry.admissionConfirmedAt = new Date();
+    if (!enquiry.admissionConfirmedAt) {
+      enquiry.admissionConfirmedAt = new Date();
+    }
     await enquiry.save();
 
     let bookedNote = '';
     const tutor = await this.tutorModel.findById(enquiry.tutorId);
     if (tutor) {
       const today = new Date().toISOString().slice(0, 10);
-      const classKey = (enquiry.classLevel || '').trim().toLowerCase();
+      const classKey = targetClassLevel.toLowerCase();
       const compactClassKey = classKey.replace(/\s+/g, '');
       const batches = tutor.batches ?? [];
 
@@ -519,12 +560,12 @@ export class EnquiriesController {
 
       // Smart fallback: if tutor has no batch for this class yet, auto-create a batch and reserve Seat S1
       if (!bookedExisting) {
-        const autoBatchName = `${enquiry.classLevel} ${enquiry.subject} Batch`.trim();
+        const autoBatchName = `${targetClassLevel} ${targetSubject} Batch`.trim();
         const newBatchId = randomUUID();
         tutor.batches.push({
           batchId: newBatchId,
           batchName: autoBatchName,
-          classLevel: enquiry.classLevel,
+          classLevel: targetClassLevel,
           daysPerWeek: 2,
           scheduleDays: 'Timing to be finalized by tutor',
           bookingStartDate: today,
@@ -549,8 +590,8 @@ export class EnquiriesController {
         if (this.notifications) {
           await this.notifications.notifyUser(enquiry.tutorUserId, {
             type: 'SEAT_BOOKED',
-            title: `New ${enquiry.classLevel} batch auto-created (Seat S1)`,
-            body: `${enquiry.parentName} confirmed admission for ${enquiry.subject} (${enquiry.classLevel}). Open your Tutor Profile to set batch days, timings & tuition start date.`,
+            title: `New ${targetClassLevel} batch auto-created (Seat S1)`,
+            body: `${enquiry.parentName} confirmed admission for ${targetSubject} (${targetClassLevel}). Open your Tutor Profile to set batch days, timings & tuition start date.`,
             link: `/tutor/${enquiry.tutorId}`,
           });
         }
@@ -562,7 +603,7 @@ export class EnquiriesController {
       senderUserId: userId,
       senderRole: req.user!.role,
       senderName: 'TutorFinder System',
-      body: `Admission confirmed!${bookedNote} All communication & scheduling must stay on TutorFinder — sharing personal contact details or addresses is prohibited.`,
+      body: `Admission confirmed for ${targetClassLevel} (${targetSubject})!${bookedNote} All communication & scheduling must stay on TutorFinder — sharing personal contact details or addresses is prohibited.`,
       wasMasked: false,
     });
 
@@ -570,13 +611,13 @@ export class EnquiriesController {
       await this.notifications.notifyUser(enquiry.parentUserId, {
         type: 'ADMISSION_CONFIRMED',
         title: `Admission confirmed with ${enquiry.tutorName}`,
-        body: `Confirmed for ${enquiry.subject} (${enquiry.classLevel}).${bookedNote}`,
+        body: `Confirmed for ${targetSubject} (${targetClassLevel}).${bookedNote}`,
         link: `/messages?enquiryId=${String(enquiry._id)}`,
       });
       await this.notifications.notifyUser(enquiry.tutorUserId, {
         type: 'ADMISSION_CONFIRMED',
         title: `Admission confirmed with ${enquiry.parentName}`,
-        body: `Confirmed for ${enquiry.subject} (${enquiry.classLevel}).${bookedNote}`,
+        body: `Confirmed for ${targetSubject} (${targetClassLevel}).${bookedNote}`,
         link: `/messages?enquiryId=${String(enquiry._id)}`,
       });
     }
