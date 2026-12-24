@@ -794,50 +794,48 @@ interface TutorMetricsApiResponse {
                       </div>
 
                       <div class="carryover-poll-box">
-                        <div class="roster-head">
-                          <strong>Annual Carryover Poll (→ {{ b.nextClassLevel || 'Next Class' }})</strong>
-                          <span class="muted small">
-                            YES: {{ b.carryoverYesCount ?? 0 }} · NO: {{ b.carryoverNoCount ?? 0 }}
-                          </span>
+                        <div class="poll-head">
+                          <div>
+                            <strong>Annual Carryover</strong>
+                            <span class="poll-sub">→ {{ b.nextClassLevel || 'Next Class' }}</span>
+                          </div>
+                          <div class="poll-counts">
+                            <span class="poll-stat yes">Yes {{ b.carryoverYesCount ?? 0 }}</span>
+                            <span class="poll-stat no">No {{ b.carryoverNoCount ?? 0 }}</span>
+                          </div>
                         </div>
                         <p class="muted small">
                           @if (b.carryoverAskDate) {
-                            <span>Scheduled: {{ b.carryoverAskDate | date: 'medium' }}</span>
+                            <span>Scheduled for {{ b.carryoverAskDate | date: 'medium' }}</span>
                           } @else {
-                            <span>Pick a date &amp; time to automatically ask enrolled guardians (Yes / No):</span>
+                            <span>Set when to ask enrolled guardians (Yes / No)</span>
                           }
                         </p>
-                        <div class="carryover-sched-row">
-                          <input
-                            #carryDateInput
-                            type="datetime-local"
-                            class="field"
-                            [value]="formatDateTimeInput(b.carryoverAskDate)"
-                            aria-label="Carryover poll schedule date and time"
-                          />
+                        <input
+                          #carryDateInput
+                          type="datetime-local"
+                          class="field"
+                          [value]="formatDateTimeInput(b.carryoverAskDate)"
+                          aria-label="Carryover poll schedule date and time"
+                        />
+                        <div class="poll-actions">
                           <button
                             type="button"
-                            class="btn btn-primary"
+                            class="btn btn-outline"
                             [disabled]="savingCarryoverSchedule()"
                             (click)="saveCarryoverSchedule(b.batchId, carryDateInput.value)"
                           >
                             {{ savingCarryoverSchedule() ? 'Saving...' : 'Schedule' }}
                           </button>
+                          <button
+                            type="button"
+                            class="btn btn-primary"
+                            [disabled]="askingCarryover()"
+                            (click)="askCarryoverNow(b.batchId)"
+                          >
+                            {{ askingCarryover() ? 'Sending...' : 'Ask Now' }}
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          class="btn btn-outline full"
-                          [disabled]="askingCarryover()"
-                          (click)="askCarryoverNow(b.batchId)"
-                        >
-                          {{
-                            askingCarryover()
-                              ? 'Sending poll...'
-                              : b.carryoverPromptActive
-                                ? 'Re-notify Enrolled Guardians'
-                                : 'Ask Guardians Now (Yes / No)'
-                          }}
-                        </button>
                       </div>
 
                       <div class="announce-box">
@@ -1162,8 +1160,14 @@ interface TutorMetricsApiResponse {
     .roster-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .promote-btn { border: 1px solid #c7d2fe; background: #eef2ff; color: var(--purple); border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
     .promote-field { display: grid; gap: 6px; font-size: 12px; font-weight: 700; }
-    .carryover-poll-box { border: 1px solid #c7d2fe; background: #eef2ff; border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; margin-top: 8px; }
-    .carryover-sched-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+    .carryover-poll-box { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 14px; display: grid; gap: 10px; margin-top: 8px; }
+    .poll-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .poll-sub { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 4px; }
+    .poll-counts { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .poll-stat { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+    .poll-stat.yes { background: var(--green-soft); color: var(--green); }
+    .poll-stat.no { background: var(--white); color: var(--muted); border: 1px solid var(--line); }
+    .poll-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .carryover-yn-row { display: flex; gap: 8px; flex-wrap: wrap; }
     .release-btn { border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
     .confirm-backdrop { position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); display: grid; place-items: center; padding: 16px; }
