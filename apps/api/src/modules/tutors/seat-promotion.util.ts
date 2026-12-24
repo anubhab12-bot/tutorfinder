@@ -57,7 +57,12 @@ export function promoteSeatToNextClass(
   batches: TutorBatchLike[],
   fromBatchId: string,
   seatNumber: number,
-  options?: { targetBatchId?: string; targetClassLevel?: string; today?: string },
+  options?: {
+    targetBatchId?: string;
+    targetClassLevel?: string;
+    today?: string;
+    keepSourceSeat?: boolean;
+  },
 ): PromoteSeatResult {
   const fromBatch = batches.find((b) => b.batchId === fromBatchId);
   if (!fromBatch) {
@@ -71,7 +76,9 @@ export function promoteSeatToNextClass(
     throw new Error(`Seat S${seatNumber} is not booked in ${fromBatch.batchName}.`);
   }
 
-  const [movingSeat] = fromBatch.bookedSeats.splice(seatIdx, 1);
+  const movingSeat = options?.keepSourceSeat
+    ? fromBatch.bookedSeats[seatIdx]
+    : fromBatch.bookedSeats.splice(seatIdx, 1)[0];
   const nextClassLevel =
     options?.targetClassLevel?.trim() ||
     inferNextClassLevel(fromBatch.classLevel, fromBatch.batchName);

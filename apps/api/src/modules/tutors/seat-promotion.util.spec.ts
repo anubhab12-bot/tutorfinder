@@ -87,4 +87,41 @@ describe('seat-promotion.util', () => {
     expect(batches[1].classLevel).toBe('Class 12');
     expect(batches[1].bookedSeats[0].studentName).toBe('Riya Sen');
   });
+
+  it('keeps source seat when guardian responds YES to scheduled carryover poll and books exact count of YES seats', () => {
+    const batches: TutorBatchLike[] = [
+      {
+        batchId: 'b11',
+        batchName: 'Class 11 Batch',
+        classLevel: 'Class 11',
+        daysPerWeek: 2,
+        scheduleDays: 'Mon, Thu · 6:00 PM',
+        bookingStartDate: '2026-01-01',
+        carryoverCount: 0,
+        newSeatsToAdd: 5,
+        bookedSeats: [
+          {
+            seatNumber: 1,
+            parentUserId: 'p1',
+            studentName: 'Student A',
+            bookedAt: new Date(),
+          },
+          {
+            seatNumber: 2,
+            parentUserId: 'p2',
+            studentName: 'Student B',
+            bookedAt: new Date(),
+          },
+        ],
+      },
+    ];
+
+    const r1 = promoteSeatToNextClass(batches, 'b11', 1, { keepSourceSeat: true });
+    const r2 = promoteSeatToNextClass(batches, 'b11', 2, { keepSourceSeat: true });
+
+    expect(batches[0].bookedSeats).toHaveLength(2);
+    expect(batches[1].bookedSeats).toHaveLength(2);
+    expect(r1.assignedSeatNumber).toBe(1);
+    expect(r2.assignedSeatNumber).toBe(2);
+  });
 });
