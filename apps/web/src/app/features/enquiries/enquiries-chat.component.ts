@@ -72,10 +72,6 @@ const CHAT_STICKERS: ChatSticker[] = [
   imports: [ReactiveFormsModule, RouterLink, StateBannerComponent, DatePipe],
   template: `
     <section class="wrap page">
-      <div class="safety-banner">
-        <strong>Platform Safety Rule:</strong> Phone numbers, emails, and external links (WhatsApp, social handles) are automatically masked until admission is confirmed by clicking <strong>Confirm Admission</strong>.
-      </div>
-
       @if (loading()) {
         <tf-state-banner
           kind="loading"
@@ -103,112 +99,140 @@ const CHAT_STICKERS: ChatSticker[] = [
           <p><a routerLink="/find-tutors" class="btn btn-primary">Find Tutors</a></p>
         }
       } @else {
-        <div class="messenger card">
-          <aside class="sidebar">
-            <div class="sidebar-head">
-              <h1>Chats</h1>
-              <span class="count-badge">{{ enquiries().length }}</span>
+        <div class="wa-shell card" [class.mobile-chat-open]="mobileShowChat()">
+          <aside class="wa-sidebar">
+            <div class="wa-sidebar-head">
+              <div class="wa-title-row">
+                <h1>Chats</h1>
+                <span class="wa-count">{{ enquiries().length }}</span>
+              </div>
+              <p class="wa-sub">Parent–tutor admission conversations</p>
             </div>
-            <div class="thread-list">
+            <div class="wa-thread-list">
               @for (e of enquiries(); track e._id) {
                 @let partner = isTutor() ? e.parentName : e.tutorName;
                 <button
                   type="button"
-                  class="thread-item"
+                  class="wa-thread-item"
                   [class.active]="activeEnquiry()?._id === e._id"
-                  (click)="selectEnquiry(e._id)"
+                  (click)="openChat(e._id)"
                 >
-                  <div class="avatar">{{ initials(partner) }}</div>
-                  <div class="thread-body">
-                    <div class="thread-top">
+                  <div class="wa-avatar">{{ initials(partner) }}</div>
+                  <div class="wa-thread-body">
+                    <div class="wa-thread-top">
                       <strong>{{ partner }}</strong>
                       <span
-                        class="status-pill"
+                        class="wa-status"
                         [class.confirmed]="e.admissionStatus === 'CONFIRMED'"
                       >
-                        {{ e.admissionStatus === 'CONFIRMED' ? 'Confirmed' : 'Enquiry' }}
+                        {{ e.admissionStatus === 'CONFIRMED' ? 'Confirmed ✓' : 'Enquiry' }}
                       </span>
                     </div>
-                    <span class="thread-sub">{{ e.subject }} · {{ e.classLevel }}</span>
-                    @if (e.quotedFeeAmount) {
-                      <span class="thread-fee">₹{{ e.quotedFeeAmount }}/mo</span>
-                    }
+                    <div class="wa-thread-bottom">
+                      <span class="wa-thread-sub">{{ e.subject }} · {{ e.classLevel }}</span>
+                      @if (e.quotedFeeAmount) {
+                        <span class="wa-thread-fee">₹{{ e.quotedFeeAmount }}/mo</span>
+                      }
+                    </div>
                   </div>
                 </button>
               }
             </div>
           </aside>
 
-          <div class="chat-pane">
+          <div class="wa-chat-pane">
             @if (activeEnquiry(); as active) {
               @let partnerName = isTutor() ? active.parentName : active.tutorName;
-              <div class="pane-head">
-                <div class="pane-partner">
-                  <div class="avatar">{{ initials(partnerName) }}</div>
-                  <div>
+              <div class="wa-pane-head">
+                <div class="wa-pane-left">
+                  <button
+                    type="button"
+                    class="wa-back-btn"
+                    aria-label="Back to chats"
+                    (click)="mobileShowChat.set(false)"
+                  >
+                    ←
+                  </button>
+                  <div class="wa-avatar wa-avatar-sm">{{ initials(partnerName) }}</div>
+                  <div class="wa-partner-meta">
                     <h2>{{ partnerName }}</h2>
-                    <p class="muted small">
+                    <p class="wa-partner-sub">
                       {{ active.subject }} · {{ active.classLevel }} ·
                       {{ active.arrangement === 'HOME_VISIT' ? 'Home visit' : 'Tutor location' }}
                       @if (active.quotedFeeAmount) {
-                        <span>· Quoted ₹{{ active.quotedFeeAmount }}</span>
+                        <span> · ₹{{ active.quotedFeeAmount }}</span>
                       }
                     </p>
                   </div>
                 </div>
-                @if (active.admissionStatus === 'CONFIRMED') {
-                  <span class="status-pill confirmed">Admission Confirmed ✓</span>
-                } @else {
-                  <button
-                    type="button"
-                    class="btn btn-primary"
-                    [disabled]="confirming()"
-                    (click)="confirmAdmission(active._id)"
-                  >
-                    {{ confirming() ? 'Confirming...' : 'Confirm Admission' }}
-                  </button>
-                }
+                <div class="wa-pane-right">
+                  @if (active.admissionStatus === 'CONFIRMED') {
+                    <span class="wa-confirmed-badge">Confirmed ✓</span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="wa-confirm-btn"
+                      [disabled]="confirming()"
+                      (click)="confirmAdmission(active._id)"
+                    >
+                      {{ confirming() ? 'Confirming...' : 'Confirm Admission' }}
+                    </button>
+                  }
+                </div>
               </div>
 
               @if (maskNotice()) {
-                <div class="mask-alert">{{ maskNotice() }}</div>
+                <div class="wa-mask-alert">{{ maskNotice() }}</div>
               }
 
-              <div #messagesBox class="messages-scroll">
+              <div #messagesBox class="wa-messages-scroll">
+                <div class="wa-safety-pill">
+                  🔒 Phone numbers, emails &amp; external links stay masked until admission is confirmed.
+                </div>
+
                 @for (m of messages(); track m._id) {
                   @if (m.senderName === 'TutorFinder System') {
-                    <div class="system-pill">{{ m.body }}</div>
+                    <div class="wa-system-pill">{{ m.body }}</div>
                   } @else if (m.gifUrl) {
-                    <div class="bubble-wrap" [class.mine]="m.senderUserId === currentUserId()">
-                      <div class="gif-bubble" [class.mine]="m.senderUserId === currentUserId()">
+                    <div class="wa-row" [class.mine]="m.senderUserId === currentUserId()">
+                      <div class="wa-media-bubble" [class.mine]="m.senderUserId === currentUserId()">
                         <img [src]="m.gifUrl" [alt]="m.body || 'GIF'" class="chat-gif" loading="lazy" />
-                        <div class="msg-foot sticker-foot">
-                          <span>{{ m.senderUserId === currentUserId() ? 'You' : m.senderName }}</span>
-                          <span>· {{ m.createdAt | date: 'shortTime' }}</span>
+                        <div class="wa-meta">
+                          <span>{{ m.createdAt | date: 'shortTime' }}</span>
+                          @if (m.senderUserId === currentUserId()) {
+                            <span class="wa-ticks">✓✓</span>
+                          }
                         </div>
                       </div>
                     </div>
                   } @else if (m.stickerId && getSticker(m.stickerId)) {
                     @let st = getSticker(m.stickerId)!;
-                    <div class="bubble-wrap" [class.mine]="m.senderUserId === currentUserId()">
-                      <div class="sticker-bubble" [class.mine]="m.senderUserId === currentUserId()">
+                    <div class="wa-row" [class.mine]="m.senderUserId === currentUserId()">
+                      <div class="wa-sticker-bubble" [class.mine]="m.senderUserId === currentUserId()">
                         <span class="sticker-emoji" [attr.data-anim]="st.anim">{{ st.emoji }}</span>
                         <span class="sticker-label">{{ st.label }}</span>
-                        <div class="msg-foot sticker-foot">
-                          <span>{{ m.senderUserId === currentUserId() ? 'You' : m.senderName }}</span>
-                          <span>· {{ m.createdAt | date: 'shortTime' }}</span>
+                        <div class="wa-meta">
+                          <span>{{ m.createdAt | date: 'shortTime' }}</span>
+                          @if (m.senderUserId === currentUserId()) {
+                            <span class="wa-ticks">✓✓</span>
+                          }
                         </div>
                       </div>
                     </div>
                   } @else {
-                    <div class="bubble-wrap" [class.mine]="m.senderUserId === currentUserId()">
-                      <div class="bubble" [class.mine]="m.senderUserId === currentUserId()">
-                        <p class="msg-body">{{ m.body }}</p>
-                        <div class="msg-foot">
-                          <span>{{ m.senderUserId === currentUserId() ? 'You' : m.senderName }}</span>
-                          <span>· {{ m.createdAt | date: 'shortTime' }}</span>
+                    <div class="wa-row" [class.mine]="m.senderUserId === currentUserId()">
+                      <div class="wa-bubble" [class.mine]="m.senderUserId === currentUserId()">
+                        @if (m.senderUserId !== currentUserId()) {
+                          <div class="wa-sender">{{ m.senderName }}</div>
+                        }
+                        <p class="wa-text">{{ m.body }}</p>
+                        <div class="wa-meta">
                           @if (m.wasMasked) {
                             <span class="masked-tag">Masked</span>
+                          }
+                          <span>{{ m.createdAt | date: 'shortTime' }}</span>
+                          @if (m.senderUserId === currentUserId()) {
+                            <span class="wa-ticks">✓✓</span>
                           }
                         </div>
                       </div>
@@ -269,10 +293,10 @@ const CHAT_STICKERS: ChatSticker[] = [
                 </div>
               }
 
-              <form [formGroup]="chatForm" (ngSubmit)="sendMessage()" class="composer">
+              <form [formGroup]="chatForm" (ngSubmit)="sendMessage()" class="wa-composer">
                 <button
                   type="button"
-                  class="btn btn-outline sticker-toggle"
+                  class="wa-emoji-btn"
                   title="Stickers & GIF reactions"
                   (click)="stickerPickerOpen.set(!stickerPickerOpen())"
                 >
@@ -280,19 +304,20 @@ const CHAT_STICKERS: ChatSticker[] = [
                 </button>
                 <input
                   formControlName="body"
-                  class="field"
+                  class="wa-input"
                   [placeholder]="
                     active.admissionStatus === 'CONFIRMED'
-                      ? 'Type a message...'
-                      : 'Write a message (phone/email/links masked until confirmed)...'
+                      ? 'Message'
+                      : 'Message (contacts masked until confirmed)'
                   "
                 />
                 <button
                   type="submit"
-                  class="btn btn-primary send-btn"
+                  class="wa-send-btn"
+                  aria-label="Send message"
                   [disabled]="chatForm.invalid || sending()"
                 >
-                  {{ sending() ? '...' : 'Send' }}
+                  {{ sending() ? '…' : '➤' }}
                 </button>
               </form>
             }
@@ -302,46 +327,58 @@ const CHAT_STICKERS: ChatSticker[] = [
     </section>
   `,
   styles: `
-    .page { padding: 24px 0 44px; display: grid; gap: 14px; }
-    .safety-banner { background: var(--purple-soft); border: 1px solid #d9d5ff; color: #3c349e; padding: 11px 16px; border-radius: 12px; font-size: 13px; }
-    .messenger { display: grid; grid-template-columns: 310px 1fr; padding: 0; overflow: hidden; min-height: 540px; }
-    .sidebar { border-right: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; }
-    .sidebar-head { padding: 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; background: var(--white); }
-    .sidebar-head h1 { font-size: 18px; margin: 0; }
-    .count-badge { background: var(--purple-soft); color: var(--purple); font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 20px; }
-    .thread-list { padding: 10px; display: grid; gap: 6px; overflow-y: auto; }
-    .thread-item { text-align: left; border: 1px solid transparent; background: transparent; border-radius: 12px; padding: 10px; display: flex; gap: 10px; align-items: center; cursor: pointer; }
-    .thread-item:hover { background: var(--white); }
-    .thread-item.active { background: var(--white); border-color: #d9d5ff; box-shadow: 0 2px 10px rgba(79, 70, 229, 0.08); }
-    .avatar { width: 42px; height: 42px; border-radius: 50%; background: var(--purple-soft); color: var(--purple); display: grid; place-items: center; font-weight: 800; font-size: 14px; flex-shrink: 0; }
-    .thread-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
-    .thread-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    .thread-top strong { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .thread-sub, .thread-fee { font-size: 12px; color: var(--muted); }
-    .status-pill { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 20px; background: #fff4e5; color: #b45309; flex-shrink: 0; }
-    .status-pill.confirmed { background: var(--green-soft); color: var(--green); }
-    .chat-pane { display: flex; flex-direction: column; height: 560px; background: #f8f9fc; }
-    .pane-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 18px; background: var(--white); border-bottom: 1px solid var(--line); }
-    .pane-partner { display: flex; align-items: center; gap: 12px; }
-    .pane-head h2 { font-size: 16px; margin: 0 0 2px; }
-    .mask-alert { margin: 10px 16px 0; background: #fff4e5; border: 1px solid #f59e0b; color: #92400e; padding: 9px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; }
-    .messages-scroll { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
-    .system-pill { align-self: center; background: var(--green-soft); color: var(--green); font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 20px; text-align: center; }
-    .bubble-wrap { display: flex; justify-content: flex-start; }
-    .bubble-wrap.mine { justify-content: flex-end; }
-    .bubble { max-width: min(74%, 520px); background: var(--white); border: 1px solid var(--line); border-radius: 16px 16px 16px 4px; padding: 10px 14px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04); }
-    .bubble.mine { background: var(--purple); border-color: var(--purple); color: var(--white); border-radius: 16px 16px 4px 16px; }
-    .msg-body { margin: 0; font-size: 14px; line-height: 1.45; word-break: break-word; }
-    .msg-foot { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 10px; opacity: 0.78; }
-    .masked-tag { background: #fee2e2; color: #b91c1c; font-weight: 800; padding: 1px 6px; border-radius: 8px; opacity: 1; }
-    .sticker-bubble { background: var(--white); border: 1px solid var(--line); border-radius: 18px; padding: 12px 16px; display: grid; justify-items: center; gap: 4px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05); }
-    .sticker-bubble.mine, .gif-bubble.mine { background: var(--purple-soft); border-color: #d9d5ff; }
-    .gif-bubble { background: var(--white); border: 1px solid var(--line); border-radius: 16px; padding: 6px; display: grid; gap: 4px; max-width: 240px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05); }
-    .chat-gif { width: 100%; max-height: 180px; object-fit: cover; border-radius: 12px; display: block; }
+    .page { padding: 16px 0 36px; display: grid; gap: 12px; }
+    .wa-shell { display: grid; grid-template-columns: 330px 1fr; padding: 0; overflow: hidden; height: min(78vh, 660px); border-radius: 14px; }
+    .wa-sidebar { border-right: 1px solid var(--line); background: var(--white); display: flex; flex-direction: column; min-height: 0; }
+    .wa-sidebar-head { padding: 14px 16px; border-bottom: 1px solid var(--line); background: #f0f2f5; }
+    .wa-title-row { display: flex; align-items: center; justify-content: space-between; }
+    .wa-title-row h1 { font-size: 20px; margin: 0; color: #111b21; }
+    .wa-sub { margin: 2px 0 0; font-size: 12px; color: #667781; }
+    .wa-count { background: #00a884; color: #ffffff; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 20px; }
+    .wa-thread-list { flex: 1; overflow-y: auto; }
+    .wa-thread-item { width: 100%; text-align: left; border: 0; border-bottom: 1px solid #f0f2f5; background: var(--white); padding: 12px 14px; display: flex; gap: 12px; align-items: center; cursor: pointer; transition: background 0.12s ease; }
+    .wa-thread-item:hover { background: #f5f6f6; }
+    .wa-thread-item.active { background: #f0f2f5; }
+    .wa-avatar { width: 46px; height: 46px; border-radius: 50%; background: #d9fdd3; color: #075e54; display: grid; place-items: center; font-weight: 800; font-size: 15px; flex-shrink: 0; }
+    .wa-avatar-sm { width: 38px; height: 38px; font-size: 13px; background: rgba(255, 255, 255, 0.2); color: #ffffff; }
+    .wa-thread-body { flex: 1; min-width: 0; display: grid; gap: 4px; }
+    .wa-thread-top, .wa-thread-bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .wa-thread-top strong { font-size: 15px; color: #111b21; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wa-thread-sub { font-size: 12px; color: #667781; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wa-thread-fee { font-size: 12px; font-weight: 700; color: #075e54; flex-shrink: 0; }
+    .wa-status { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 20px; background: #fef3c7; color: #92400e; flex-shrink: 0; }
+    .wa-status.confirmed { background: #d1fae5; color: #065f46; }
+    .wa-chat-pane { display: flex; flex-direction: column; min-height: 0; background-color: #efeae2; background-image: radial-gradient(rgba(17, 27, 33, 0.06) 1px, transparent 1px); background-size: 18px 18px; }
+    .wa-pane-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; background: #075e54; color: #ffffff; flex-shrink: 0; }
+    .wa-pane-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .wa-back-btn { display: none; border: 0; background: transparent; color: #ffffff; font-size: 20px; font-weight: 700; padding: 4px 6px; cursor: pointer; line-height: 1; }
+    .wa-partner-meta { min-width: 0; }
+    .wa-partner-meta h2 { font-size: 15px; margin: 0; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wa-partner-sub { margin: 1px 0 0; font-size: 11px; color: rgba(255, 255, 255, 0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wa-pane-right { flex-shrink: 0; }
+    .wa-confirm-btn { border: 0; background: #25d366; color: #052e16; font-size: 12px; font-weight: 800; padding: 7px 12px; border-radius: 20px; cursor: pointer; }
+    .wa-confirm-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .wa-confirmed-badge { font-size: 11px; font-weight: 800; background: rgba(255, 255, 255, 0.18); color: #ffffff; padding: 5px 10px; border-radius: 20px; }
+    .wa-mask-alert { margin: 8px 14px 0; background: #fff8c5; border: 1px solid #f59e0b; color: #78350f; padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; }
+    .wa-messages-scroll { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+    .wa-safety-pill { align-self: center; background: rgba(255, 248, 197, 0.95); color: #5c4813; font-size: 11px; font-weight: 600; padding: 6px 12px; border-radius: 8px; text-align: center; max-width: 92%; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06); margin-bottom: 6px; }
+    .wa-system-pill { align-self: center; background: #d1fae5; color: #065f46; font-size: 11px; font-weight: 700; padding: 5px 12px; border-radius: 8px; text-align: center; margin: 4px 0; }
+    .wa-row { display: flex; justify-content: flex-start; }
+    .wa-row.mine { justify-content: flex-end; }
+    .wa-bubble { position: relative; max-width: min(76%, 500px); background: #ffffff; color: #111b21; border-radius: 0 10px 10px 10px; padding: 7px 10px 6px; box-shadow: 0 1px 1px rgba(11, 20, 26, 0.13); }
+    .wa-bubble.mine { background: #d9fdd3; border-radius: 10px 0 10px 10px; }
+    .wa-sender { font-size: 11px; font-weight: 700; color: #075e54; margin-bottom: 2px; }
+    .wa-text { margin: 0; font-size: 14px; line-height: 1.4; word-break: break-word; }
+    .wa-meta { display: flex; justify-content: flex-end; align-items: center; gap: 5px; margin-top: 3px; font-size: 10px; color: #667781; }
+    .wa-ticks { color: #53bdeb; font-weight: 800; letter-spacing: -1px; font-size: 11px; }
+    .masked-tag { background: #fee2e2; color: #b91c1c; font-weight: 800; padding: 1px 6px; border-radius: 6px; }
+    .wa-sticker-bubble { background: #ffffff; border-radius: 12px; padding: 10px 14px; display: grid; justify-items: center; gap: 4px; box-shadow: 0 1px 2px rgba(11, 20, 26, 0.12); }
+    .wa-sticker-bubble.mine, .wa-media-bubble.mine { background: #d9fdd3; }
+    .wa-media-bubble { background: #ffffff; border-radius: 10px; padding: 5px; display: grid; gap: 4px; max-width: 240px; box-shadow: 0 1px 2px rgba(11, 20, 26, 0.12); }
+    .chat-gif { width: 100%; max-height: 180px; object-fit: cover; border-radius: 8px; display: block; }
     .sticker-emoji { font-size: 40px; line-height: 1.1; display: inline-block; }
     .sticker-emoji.sm { font-size: 26px; }
-    .sticker-label { font-size: 12px; font-weight: 700; color: var(--ink); }
-    .sticker-foot { color: var(--muted); opacity: 1; padding: 0 4px; }
+    .sticker-label { font-size: 12px; font-weight: 700; color: #111b21; }
     .sticker-tray { background: var(--white); border-top: 1px solid var(--line); padding: 10px 14px; display: grid; gap: 10px; max-height: 250px; overflow-y: auto; }
     .tray-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .tray-tabs { display: flex; gap: 4px; background: var(--bg); padding: 3px; border-radius: 8px; }
@@ -365,22 +402,23 @@ const CHAT_STICKERS: ChatSticker[] = [
     @keyframes tfWiggle { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
     @keyframes tfPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
     @keyframes tfPop { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.12) rotate(6deg); } }
-    .composer { display: flex; gap: 8px; padding: 10px 12px; background: var(--white); border-top: 1px solid var(--line); align-items: center; }
-    .field { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 24px; padding: 10px 14px; background: var(--bg); color: var(--ink); }
-    .send-btn { border-radius: 24px; padding: 10px 18px; flex-shrink: 0; }
-    .small { font-size: 12px; margin: 0; }
-    .muted { color: var(--muted); }
+    .wa-composer { display: flex; gap: 8px; padding: 8px 12px; background: #f0f2f5; align-items: center; flex-shrink: 0; }
+    .wa-emoji-btn { border: 0; background: transparent; font-size: 22px; width: 38px; height: 38px; border-radius: 50%; cursor: pointer; display: grid; place-items: center; flex-shrink: 0; }
+    .wa-input { flex: 1; min-width: 0; border: 0; border-radius: 22px; padding: 10px 16px; background: #ffffff; color: #111b21; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.05); }
+    .wa-send-btn { border: 0; background: #00a884; color: #ffffff; width: 42px; height: 42px; border-radius: 50%; font-size: 16px; cursor: pointer; display: grid; place-items: center; flex-shrink: 0; }
+    .wa-send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
     @media (max-width: 820px) {
-      .messenger { grid-template-columns: 1fr; }
-      .sidebar { border-right: 0; border-bottom: 1px solid var(--line); max-height: 220px; }
-      .chat-pane { height: min(70vh, 520px); }
-      .bubble { max-width: 88%; }
+      .wa-shell { grid-template-columns: 1fr; height: calc(100vh - 125px); min-height: 460px; }
+      .wa-sidebar { border-right: 0; }
+      .wa-chat-pane { display: none; }
+      .wa-shell.mobile-chat-open .wa-sidebar { display: none; }
+      .wa-shell.mobile-chat-open .wa-chat-pane { display: flex; height: 100%; }
+      .wa-back-btn { display: inline-flex; }
+      .wa-bubble { max-width: 86%; }
       .gif-grid, .sticker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     @media (max-width: 520px) {
       .gif-grid, .sticker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .composer { padding: 8px 10px; gap: 6px; }
-      .send-btn { padding: 9px 14px; }
     }
   `,
 })
@@ -405,6 +443,7 @@ export class EnquiriesChatComponent implements OnDestroy {
   readonly enquiries = signal<EnquiryRecordApi[]>([]);
   readonly activeEnquiry = signal<EnquiryRecordApi | null>(null);
   readonly messages = signal<EnquiryMessageApi[]>([]);
+  readonly mobileShowChat = signal(false);
 
   readonly chatForm = this.fb.nonNullable.group({
     body: ['', [Validators.required, Validators.minLength(1)]],
@@ -476,6 +515,9 @@ export class EnquiriesChatComponent implements OnDestroy {
           list[0];
         if (initial) {
           this.selectEnquiry(initial._id);
+          if (requestedId) {
+            this.mobileShowChat.set(true);
+          }
         }
       },
       error: (err: { status?: number; error?: { message?: string } }) => {
@@ -491,6 +533,11 @@ export class EnquiriesChatComponent implements OnDestroy {
         );
       },
     });
+  }
+
+  openChat(id: string): void {
+    this.mobileShowChat.set(true);
+    this.selectEnquiry(id);
   }
 
   selectEnquiry(id: string): void {

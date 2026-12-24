@@ -5,6 +5,7 @@ export interface CommunityItem {
   id: string;
   name: string;
   category: CommunityCategory;
+  audience: 'GUARDIAN' | 'TUTOR';
   schoolName: string;
   locality: string;
   description: string;
@@ -45,6 +46,7 @@ const DEFAULT_COMMUNITIES: CommunityItem[] = [
     id: 'comm-1',
     name: 'Class 10 Board Prep Parents',
     category: CommunityCategory.SCHOOL_GROUP,
+    audience: 'GUARDIAN',
     schoolName: 'CBSE & ICSE Schools',
     locality: 'Your area',
     description: 'Permanent guardian group for referring vetted Maths, Physics, and Chemistry tutors.',
@@ -55,6 +57,7 @@ const DEFAULT_COMMUNITIES: CommunityItem[] = [
     id: 'comm-2',
     name: 'Same-Gender Batch Referral Circle',
     category: CommunityCategory.TUTOR_REFERRAL,
+    audience: 'GUARDIAN',
     schoolName: '',
     locality: 'Local neighborhoods',
     description: 'Parents sharing verified tutors who offer dedicated girls-only and boys-only batches.',
@@ -65,10 +68,44 @@ const DEFAULT_COMMUNITIES: CommunityItem[] = [
     id: 'comm-3',
     name: 'Primary Foundation (Class 1–5)',
     category: CommunityCategory.LOCALITY_CIRCLE,
+    audience: 'GUARDIAN',
     schoolName: '',
     locality: 'All nearby blocks',
     description: 'Discuss gentle, patient tutors for early reading, English grammar, and basic maths.',
     memberCount: 15,
+    joined: false,
+  },
+  {
+    id: 'tcomm-1',
+    name: 'Educators Pedagogy & Study Notes',
+    category: CommunityCategory.SUBJECT_DISCUSSION,
+    audience: 'TUTOR',
+    schoolName: 'CBSE / ICSE / State Board',
+    locality: 'All Tutors',
+    description: 'Tutors collaborating on lesson plans, question banks, and concept-first teaching methods.',
+    memberCount: 34,
+    joined: true,
+  },
+  {
+    id: 'tcomm-2',
+    name: 'Batch Scheduling & Fee Best Practices',
+    category: CommunityCategory.LOCALITY_CIRCLE,
+    audience: 'TUTOR',
+    schoolName: '',
+    locality: 'City Educators',
+    description: 'Discuss small-group batch sizing, seat carryover policies, and parent communication.',
+    memberCount: 22,
+    joined: false,
+  },
+  {
+    id: 'tcomm-3',
+    name: 'STEM & Competitive Exam Mentors',
+    category: CommunityCategory.SUBJECT_DISCUSSION,
+    audience: 'TUTOR',
+    schoolName: 'Class 9–12 & Foundation',
+    locality: 'All Tutors',
+    description: 'Share Physics, Maths, and Computer Science problem sets and exam preparation strategies.',
+    memberCount: 18,
     joined: false,
   },
 ];
@@ -127,7 +164,7 @@ const DEFAULT_MESSAGES: ChatMessage[] = [
 @Injectable({ providedIn: 'root' })
 export class CommunityStore {
   readonly communities = signal<CommunityItem[]>(
-    this.load('tf_communities', DEFAULT_COMMUNITIES),
+    this.loadCommunities(),
   );
   readonly posts = signal<CommunityPost[]>(
     this.load('tf_community_posts', DEFAULT_POSTS),
@@ -135,6 +172,28 @@ export class CommunityStore {
   readonly messages = signal<ChatMessage[]>(
     this.load('tf_community_messages', DEFAULT_MESSAGES),
   );
+
+  private loadCommunities(): CommunityItem[] {
+    const saved = this.load<Partial<CommunityItem>[]>('tf_communities', DEFAULT_COMMUNITIES);
+    const normalized: CommunityItem[] = saved.map((c) => ({
+      id: c.id ?? `comm-${Date.now()}`,
+      name: c.name ?? 'Community',
+      category: c.category ?? CommunityCategory.SCHOOL_GROUP,
+      audience: c.audience === 'TUTOR' ? 'TUTOR' : 'GUARDIAN',
+      schoolName: c.schoolName ?? '',
+      locality: c.locality ?? '',
+      description: c.description ?? '',
+      memberCount: c.memberCount ?? 1,
+      joined: Boolean(c.joined),
+    }));
+    const existingIds = new Set(normalized.map((c) => c.id));
+    for (const def of DEFAULT_COMMUNITIES) {
+      if (!existingIds.has(def.id)) {
+        normalized.push(def);
+      }
+    }
+    return normalized;
+  }
 
   private load<T>(key: string, fallback: T): T {
     if (typeof localStorage === 'undefined') return fallback;

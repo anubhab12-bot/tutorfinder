@@ -88,7 +88,7 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
               (centerChanged)="onMapCenterChanged($event)"
             />
             <p class="map-hint muted">
-              Tap anywhere on the map to gather tutors around that spot (mock preview data until teacher portal is live).
+              Tap anywhere on the map to explore verified tutors around that neighborhood.
             </p>
           </div>
         }
@@ -154,10 +154,8 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
   `,
   styles: `
     .hero {
-      padding: 56px 0 48px;
-      background:
-        radial-gradient(circle at 82% 20%, #e7e4ff 0, transparent 34%),
-        linear-gradient(120deg, #fbfbff, #f2f1ff);
+      padding: 52px 0 46px;
+      background: linear-gradient(180deg, #ffffff 0%, #f5f3ee 100%);
       border-bottom: 1px solid var(--line);
     }
     .hero-grid {
@@ -168,10 +166,11 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
     }
     .eyebrow {
       display: inline-block;
-      background: #ebe9ff;
+      background: var(--purple-soft);
       color: var(--purple);
-      padding: 7px 12px;
-      border-radius: 30px;
+      border: 1px solid #dbe4ff;
+      padding: 6px 12px;
+      border-radius: 999px;
       font-size: 12px;
       font-weight: 700;
     }

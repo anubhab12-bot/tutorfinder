@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { CommunityCategory } from '@tutorfinder/contracts';
+import { CommunityCategory, UserRole } from '@tutorfinder/contracts';
 import { AuthStore } from '../../core/services/auth.store';
 import { CommunityChatService } from '../../core/services/community-chat.service';
 import { CommunityStore } from '../../core/services/community.store';
@@ -55,9 +55,15 @@ interface ChatMessage {
         <!-- FULL-PAGE COMMUNITY DIRECTORY -->
         <div class="page-head">
           <div>
-            <h1>Guardian Community</h1>
+            <h1>
+              {{ audienceTab() === 'TUTOR' ? 'Tutors Community' : 'Students & Guardians Community' }}
+            </h1>
             <p class="muted">
-              Browse school tutor groups, join referral circles, and open any community page.
+              {{
+                audienceTab() === 'TUTOR'
+                  ? 'Peer space for educators to discuss pedagogy, batch management, and curriculum.'
+                  : 'Browse school tutor groups, join referral circles, and open any community page.'
+              }}
             </p>
           </div>
           <button type="button" class="btn btn-primary" (click)="showCreate.set(!showCreate())">
@@ -65,8 +71,34 @@ interface ChatMessage {
           </button>
         </div>
 
+        <div class="space-switcher" role="tablist" aria-label="Community space">
+          <button
+            type="button"
+            class="space-btn"
+            [class.active]="audienceTab() === 'GUARDIAN'"
+            (click)="setAudienceTab('GUARDIAN')"
+          >
+            <strong>Students &amp; Guardians</strong>
+            <span>School groups, referrals &amp; parent circles</span>
+          </button>
+          <button
+            type="button"
+            class="space-btn"
+            [class.active]="audienceTab() === 'TUTOR'"
+            (click)="setAudienceTab('TUTOR')"
+          >
+            <strong>Tutors Community</strong>
+            <span>Pedagogy, batch sizing &amp; educator peer lounge</span>
+          </button>
+        </div>
+
         <div class="privacy-note">
-          <strong>Child safety rule:</strong> Never share a child's full name, phone number, photo, or exact home address in public community pages.
+          <strong>{{ audienceTab() === 'TUTOR' ? 'Educator guideline:' : 'Child safety rule:' }}</strong>
+          {{
+            audienceTab() === 'TUTOR'
+              ? 'Keep student and parent details confidential—never post personal contact numbers or student names.'
+              : "Never share a child's full name, phone number, photo, or exact home address in public community pages."
+          }}
         </div>
 
         @if (showCreate()) {
@@ -201,23 +233,25 @@ interface ChatMessage {
             </div>
 
             <form [formGroup]="postForm" (ngSubmit)="submitPost()" class="post-form">
-              <div class="two-col">
-                <select formControlName="postType" class="field">
-                  <option value="REFERRAL">Tutor Referral</option>
+              <div class="post-form-top">
+                <select formControlName="postType" class="field post-type-select">
+                  <option value="REFERRAL">{{ audienceTab() === 'TUTOR' ? 'Resource Share' : 'Tutor Referral' }}</option>
                   <option value="DISCUSSION">Discussion</option>
                   <option value="QUESTION">Question</option>
                   <option value="FEEDBACK">Feedback</option>
                 </select>
-                <button type="submit" class="btn btn-primary" [disabled]="postForm.invalid">
-                  Publish Post
-                </button>
               </div>
               <textarea
                 formControlName="body"
                 rows="3"
                 class="field"
-                placeholder="Write a detailed referral, question, or discussion post (no child PII)..."
+                placeholder="Write a detailed post, question, or discussion note (no personal contact info)..."
               ></textarea>
+              <div class="post-form-foot">
+                <button type="submit" class="btn btn-primary" [disabled]="postForm.invalid">
+                  Publish Post
+                </button>
+              </div>
             </form>
 
             <div class="posts">
@@ -348,7 +382,16 @@ interface ChatMessage {
     .sort-bar { display: flex; align-items: center; gap: 8px; }
     .sort-btn { border: 1px solid var(--line); background: var(--white); padding: 5px 12px; border-radius: 16px; font-size: 12px; font-weight: 700; cursor: pointer; color: var(--muted); }
     .sort-btn.active { background: var(--purple-soft); color: var(--purple); border-color: #c9c3ff; }
+    .space-switcher { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .space-btn { text-align: left; border: 1px solid var(--line); background: var(--white); border-radius: 12px; padding: 12px 16px; display: grid; gap: 2px; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+    .space-btn strong { font-size: 14px; color: var(--ink); }
+    .space-btn span { font-size: 12px; color: var(--muted); }
+    .space-btn.active { border-color: var(--purple); background: var(--purple-soft); }
+    .space-btn.active strong { color: var(--purple); }
     .post-form { display: grid; gap: 10px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+    .post-form-top { display: flex; align-items: center; }
+    .post-type-select { max-width: 220px; }
+    .post-form-foot { display: flex; justify-content: flex-end; }
     .posts { display: grid; gap: 12px; }
     .reddit-post { display: grid; grid-template-columns: 44px 1fr; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--bg); }
     .vote-col { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; }
@@ -377,10 +420,12 @@ interface ChatMessage {
     .tag { background: var(--green-soft); color: var(--green); font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 20px; }
     .small { font-size: 12px; margin: 0; }
     .muted { color: var(--muted); }
-    @media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
+    @media (max-width: 720px) { .two-col, .space-switcher { grid-template-columns: 1fr; } }
     @media (max-width: 600px) {
       .reddit-post { grid-template-columns: 36px 1fr; gap: 8px; padding: 10px; }
       .reply-row, .chat-input { flex-direction: column; }
+      .post-type-select { max-width: 100%; }
+      .post-form-foot .btn { width: 100%; }
     }
   `,
 })
@@ -393,6 +438,9 @@ export class CommunityComponent implements OnInit, OnDestroy {
   readonly store = inject(CommunityStore);
 
   readonly routeCommunityId = signal<string | null>(null);
+  readonly audienceTab = signal<'GUARDIAN' | 'TUTOR'>(
+    this.auth.user()?.role === UserRole.TUTOR ? 'TUTOR' : 'GUARDIAN',
+  );
   readonly showCreate = signal(false);
   readonly searchQuery = signal('');
   readonly categoryFilter = signal('');
@@ -532,7 +580,9 @@ export class CommunityComponent implements OnInit, OnDestroy {
 
   readonly filteredCommunities = computed(() => {
     const q = this.searchQuery().trim().toLowerCase();
+    const audience = this.audienceTab();
     return this.store.communities().filter((g) => {
+      if (g.audience !== audience) return false;
       if (this.categoryFilter() && g.category !== this.categoryFilter()) return false;
       if (!q) return true;
       return (
@@ -542,6 +592,11 @@ export class CommunityComponent implements OnInit, OnDestroy {
       );
     });
   });
+
+  setAudienceTab(tab: 'GUARDIAN' | 'TUTOR'): void {
+    this.audienceTab.set(tab);
+    this.categoryFilter.set('');
+  }
 
   readonly activeCommunity = computed(() =>
     this.store.communities().find((c) => c.id === this.routeCommunityId()) ?? null,
@@ -595,7 +650,13 @@ export class CommunityComponent implements OnInit, OnDestroy {
     if (this.createForm.invalid) return;
     const v = this.createForm.getRawValue();
     const id = `comm-${Date.now()}`;
-    this.store.addCommunity({ id, ...v, memberCount: 1, joined: true });
+    this.store.addCommunity({
+      id,
+      ...v,
+      audience: this.audienceTab(),
+      memberCount: 1,
+      joined: true,
+    });
     this.createForm.reset({
       name: '',
       category: CommunityCategory.SCHOOL_GROUP,
