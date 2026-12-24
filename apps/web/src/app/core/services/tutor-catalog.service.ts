@@ -47,6 +47,7 @@ export interface TutorBatchView {
   scheduleDays: string;
   bookingStartDate: string;
   bookingEndDate: string;
+  tuitionStartDate?: string;
   carryoverCount: number;
   newSeatsToAdd: number;
   bookedSeatNumbers: number[];

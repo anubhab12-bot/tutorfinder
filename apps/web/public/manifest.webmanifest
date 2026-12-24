@@ -1,0 +1,9 @@
+{
+  "name": "TutorFinder",
+  "short_name": "TutorFinder",
+  "description": "Hyperlocal home-tutor discovery, admission chat, and batch seat booking.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#faf9f6",
+  "theme_color": "#1e3a8a"
+}

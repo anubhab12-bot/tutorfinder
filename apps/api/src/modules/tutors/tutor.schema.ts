@@ -75,7 +75,13 @@ export class TutorBatchEntry {
   scheduleDays!: string;
 
   @Prop({ required: true })
-  bookingStartDate!: string; // YYYY-MM-DD (3-month join window starts here)
+  bookingStartDate!: string; // YYYY-MM-DD (3-month admission window starts here)
+
+  @Prop({ default: '' })
+  tuitionStartDate?: string; // YYYY-MM-DD decided by teacher (usually at 50% seats)
+
+  @Prop({ default: false })
+  milestone50Notified?: boolean;
 
   @Prop({ required: true, min: 0, max: 200, default: 0 })
   carryoverCount!: number;

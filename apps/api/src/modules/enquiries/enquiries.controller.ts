@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Get,
   NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -29,6 +30,7 @@ import {
   Roles,
   RolesGuard,
 } from '../auth/auth.guards';
+import { NotificationsService } from '../notifications/notifications.service';
 import { TutorProfileDocument, TutorProfileEntity } from '../tutors/tutor.schema';
 import { UserDocument, UserEntity } from '../users/user.schema';
 import { maskContactInfo } from './contact-masker.util';
@@ -108,6 +110,8 @@ export class EnquiriesController {
     private readonly tutorModel: Model<TutorProfileDocument>,
     @InjectModel(UserEntity.name)
     private readonly userModel: Model<UserDocument>,
+    @Optional()
+    private readonly notifications?: NotificationsService,
   ) {}
 
   @Post()
@@ -147,6 +151,14 @@ export class EnquiriesController {
       existing.classLevel = dto.classLevel;
       existing.arrangement = dto.arrangement;
       await existing.save();
+      if (this.notifications) {
+        await this.notifications.notifyUser(tutor.userId, {
+          type: 'ENQUIRY_RECEIVED',
+          title: `New message from ${parentName}`,
+          body: `${dto.subject} (${dto.classLevel}): ${maskedFollowup.text.slice(0, 100)}`,
+          link: `/messages?enquiryId=${String(existing._id)}`,
+        });
+      }
       return { enquiry: existing, wasMasked: maskedFollowup.wasMasked };
     }
 
@@ -198,6 +210,15 @@ export class EnquiriesController {
       },
       status: 'PENDING',
     });
+
+    if (this.notifications) {
+      await this.notifications.notifyUser(tutor.userId, {
+        type: 'ENQUIRY_RECEIVED',
+        title: `New enquiry from ${parentName}`,
+        body: `${dto.subject} · ${dto.classLevel}: ${maskedInitial.text.slice(0, 100)}`,
+        link: `/messages?enquiryId=${String(enquiry._id)}`,
+      });
+    }
 
     return { enquiry, wasMasked: maskedInitial.wasMasked };
   }
@@ -349,6 +370,18 @@ export class EnquiriesController {
       await enquiry.save();
     }
 
+    if (this.notifications) {
+      const recipientId = isTutor ? enquiry.parentUserId : enquiry.tutorUserId;
+      const senderLabel =
+        sender?.fullName ?? (isTutor ? enquiry.tutorName : enquiry.parentName);
+      await this.notifications.notifyUser(recipientId, {
+        type: 'MESSAGE_RECEIVED',
+        title: `New message from ${senderLabel}`,
+        body: masked.text.slice(0, 120),
+        link: `/messages?enquiryId=${String(enquiry._id)}`,
+      });
+    }
+
     return {
       message,
       wasMasked: masked.wasMasked,
@@ -432,6 +465,32 @@ export class EnquiriesController {
           );
           if (updated) {
             bookedNote = ` Seat S${nextSeat} (${batch.batchName}) has been automatically booked.`;
+            const updatedBatch = updated.batches.find(
+              (b) => b.batchId === batch.batchId,
+            );
+            if (updatedBatch && this.notifications) {
+              const total =
+                updatedBatch.carryoverCount + updatedBatch.newSeatsToAdd;
+              const filled =
+                updatedBatch.carryoverCount +
+                (updatedBatch.bookedSeats?.length ?? 0);
+              if (
+                total > 0 &&
+                filled >= Math.ceil(total * 0.5) &&
+                !updatedBatch.milestone50Notified
+              ) {
+                await this.tutorModel.updateOne(
+                  { _id: enquiry.tutorId, 'batches.batchId': batch.batchId },
+                  { $set: { 'batches.$.milestone50Notified': true } },
+                );
+                await this.notifications.notifyUser(enquiry.tutorUserId, {
+                  type: 'BATCH_50_PERCENT',
+                  title: `50% seats filled in ${batch.batchName}`,
+                  body: `${filled}/${total} seats are now filled/blocked. Open your batch editor to set the tuition start date.`,
+                  link: `/tutor/${enquiry.tutorId}`,
+                });
+              }
+            }
             break;
           }
         }
@@ -446,6 +505,21 @@ export class EnquiriesController {
       body: `Admission confirmed!${bookedNote} Both parent and tutor can now share contact details for in-person classes.`,
       wasMasked: false,
     });
+
+    if (this.notifications) {
+      await this.notifications.notifyUser(enquiry.parentUserId, {
+        type: 'ADMISSION_CONFIRMED',
+        title: `Admission confirmed with ${enquiry.tutorName}`,
+        body: `Confirmed for ${enquiry.subject} (${enquiry.classLevel}).${bookedNote}`,
+        link: `/messages?enquiryId=${String(enquiry._id)}`,
+      });
+      await this.notifications.notifyUser(enquiry.tutorUserId, {
+        type: 'ADMISSION_CONFIRMED',
+        title: `Admission confirmed with ${enquiry.parentName}`,
+        body: `Confirmed for ${enquiry.subject} (${enquiry.classLevel}).${bookedNote}`,
+        link: `/messages?enquiryId=${String(enquiry._id)}`,
+      });
+    }
 
     return enquiry;
   }

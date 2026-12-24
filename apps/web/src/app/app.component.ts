@@ -1,12 +1,14 @@
+import { DatePipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { UserRole } from '@tutorfinder/contracts';
 import { AuthStore } from './core/services/auth.store';
+import { NotificationItem, NotificationsStore } from './core/services/notifications.store';
 
 @Component({
   selector: 'tf-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, DatePipe],
   template: `
     <header class="topbar">
       <div class="wrap nav">
@@ -35,6 +37,17 @@ import { AuthStore } from './core/services/auth.store';
         </nav>
         <div class="navright">
           @if (auth.isAuthenticated()) {
+            <button
+              type="button"
+              class="notif-bell-btn"
+              aria-label="Notifications"
+              (click)="toggleNotifs()"
+            >
+              🔔
+              @if (notifications.unreadCount() > 0) {
+                <span class="notif-badge">{{ notifications.unreadCount() }}</span>
+              }
+            </button>
             <span class="user-pill">{{ auth.user()?.fullName }}</span>
             <button type="button" class="btn btn-outline" (click)="logout()">Log out</button>
           } @else {
@@ -42,17 +55,92 @@ import { AuthStore } from './core/services/auth.store';
             <a routerLink="/register" class="btn btn-primary">Sign up</a>
           }
         </div>
-        <button
-          type="button"
-          class="mobile-menu-btn"
-          [attr.aria-expanded]="mobileMenuOpen()"
-          aria-label="Toggle navigation menu"
-          (click)="mobileMenuOpen.set(!mobileMenuOpen())"
-        >
-          {{ mobileMenuOpen() ? '✕' : '☰' }}
-        </button>
+        <div class="mobile-right-actions">
+          @if (auth.isAuthenticated()) {
+            <button
+              type="button"
+              class="notif-bell-btn"
+              aria-label="Notifications"
+              (click)="toggleNotifs()"
+            >
+              🔔
+              @if (notifications.unreadCount() > 0) {
+                <span class="notif-badge">{{ notifications.unreadCount() }}</span>
+              }
+            </button>
+          }
+          <button
+            type="button"
+            class="mobile-menu-btn"
+            [attr.aria-expanded]="mobileMenuOpen()"
+            aria-label="Toggle navigation menu"
+            (click)="toggleMenu()"
+          >
+            {{ mobileMenuOpen() ? '✕' : '☰' }}
+          </button>
+        </div>
       </div>
     </header>
+
+    @if (notifOpen() && auth.isAuthenticated()) {
+      <div class="notif-panel-wrap">
+        <div class="wrap notif-panel-host">
+          <div class="notif-panel card" role="dialog" aria-label="Notifications">
+            <div class="notif-head">
+              <strong>Notifications</strong>
+              <div class="notif-head-actions">
+                @if (notifications.unreadCount() > 0) {
+                  <button type="button" class="notif-link-btn" (click)="notifications.markAllRead()">
+                    Mark all read
+                  </button>
+                }
+                <button type="button" class="notif-close-btn" (click)="notifOpen.set(false)">✕</button>
+              </div>
+            </div>
+
+            @if (notifications.pushSupported() && !notifications.pushEnabled()) {
+              <div class="push-prompt">
+                <div>
+                  <strong>Get alerts even when app is closed</strong>
+                  <p class="muted-sm">Receive mobile &amp; desktop notifications for enquiries, seats &amp; chats.</p>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-primary push-enable-btn"
+                  [disabled]="notifications.pushBusy()"
+                  (click)="notifications.enablePushNotifications()"
+                >
+                  {{ notifications.pushBusy() ? 'Enabling...' : 'Enable Alerts' }}
+                </button>
+              </div>
+            } @else if (notifications.pushStatus()) {
+              <div class="push-status-msg">{{ notifications.pushStatus() }}</div>
+            }
+
+            <div class="notif-list">
+              @if (notifications.items().length === 0) {
+                <p class="notif-empty">No notifications yet.</p>
+              } @else {
+                @for (n of notifications.items(); track n._id) {
+                  <button
+                    type="button"
+                    class="notif-item"
+                    [class.unread]="!n.read"
+                    (click)="openNotification(n)"
+                  >
+                    <div class="notif-item-top">
+                      <strong>{{ n.title }}</strong>
+                      <span class="notif-time">{{ n.createdAt | date: 'shortTime' }}</span>
+                    </div>
+                    <p>{{ n.body }}</p>
+                  </button>
+                }
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    }
 
     @if (mobileMenuOpen()) {
       <div class="mobile-drawer" role="dialog" aria-label="Mobile navigation">
@@ -117,6 +205,27 @@ import { AuthStore } from './core/services/auth.store';
     .navlinks a.active { color: var(--purple); }
     .navright { display: flex; align-items: center; gap: 10px; }
     .user-pill { font-size: 12px; font-weight: 700; color: var(--purple); background: var(--purple-soft); padding: 7px 11px; border-radius: 20px; }
+    .mobile-right-actions { display: none; align-items: center; gap: 8px; }
+    .notif-bell-btn { position: relative; border: 1px solid var(--line); background: var(--white); border-radius: 10px; width: 40px; height: 40px; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+    .notif-badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #dc2626; color: #ffffff; font-size: 10px; font-weight: 800; display: grid; place-items: center; }
+    .notif-panel-wrap { position: fixed; inset: 74px 0 auto 0; z-index: 40; pointer-events: none; }
+    .notif-panel-host { display: flex; justify-content: flex-end; }
+    .notif-panel { pointer-events: auto; width: min(380px, 100%); max-height: 74vh; display: flex; flex-direction: column; padding: 0; overflow: hidden; box-shadow: 0 14px 36px rgba(17, 24, 39, 0.16); }
+    .notif-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); background: #faf9f6; }
+    .notif-head-actions { display: flex; align-items: center; gap: 10px; }
+    .notif-link-btn { border: 0; background: transparent; color: var(--purple); font-size: 12px; font-weight: 700; cursor: pointer; padding: 0; }
+    .notif-close-btn { border: 0; background: transparent; color: var(--muted); font-size: 15px; cursor: pointer; padding: 2px 4px; }
+    .push-prompt { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; background: var(--purple-soft); border-bottom: 1px solid #dbe4ff; font-size: 12px; }
+    .muted-sm { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+    .push-enable-btn { padding: 7px 11px; font-size: 11px; flex-shrink: 0; }
+    .push-status-msg { padding: 8px 14px; font-size: 12px; font-weight: 600; color: var(--green); background: var(--green-soft); border-bottom: 1px solid var(--line); }
+    .notif-list { overflow-y: auto; display: grid; }
+    .notif-empty { padding: 24px 16px; text-align: center; color: var(--muted); margin: 0; font-size: 13px; }
+    .notif-item { text-align: left; border: 0; border-bottom: 1px solid #f1f2f6; background: var(--white); padding: 12px 14px; display: grid; gap: 4px; cursor: pointer; }
+    .notif-item.unread { background: #f5f7ff; }
+    .notif-item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+    .notif-time { font-size: 10px; color: var(--muted); flex-shrink: 0; }
+    .notif-item p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
     .mobile-menu-btn { display: none; border: 1px solid var(--line); background: var(--white); color: var(--ink); border-radius: 10px; width: 42px; height: 42px; font-size: 20px; font-weight: 700; cursor: pointer; align-items: center; justify-content: center; }
     .mobile-drawer { display: none; background: var(--white); border-bottom: 1px solid var(--line); box-shadow: 0 12px 28px rgba(23, 25, 45, 0.08); position: sticky; top: 72px; z-index: 29; }
     .mobile-drawer-inner { padding-top: 14px; padding-bottom: 18px; display: grid; gap: 12px; }
@@ -132,15 +241,38 @@ import { AuthStore } from './core/services/auth.store';
     .footer-inner { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 13px; }
     @media (max-width: 820px) {
       .navlinks, .navright { display: none; }
-      .mobile-menu-btn { display: inline-flex; }
+      .mobile-right-actions, .mobile-menu-btn { display: inline-flex; }
       .mobile-drawer { display: block; }
     }
   `,
 })
 export class AppComponent {
   readonly auth = inject(AuthStore);
+  readonly notifications = inject(NotificationsStore);
   private readonly router = inject(Router);
   readonly mobileMenuOpen = signal(false);
+  readonly notifOpen = signal(false);
+
+  toggleMenu(): void {
+    this.notifOpen.set(false);
+    this.mobileMenuOpen.set(!this.mobileMenuOpen());
+  }
+
+  toggleNotifs(): void {
+    this.mobileMenuOpen.set(false);
+    this.notifOpen.set(!this.notifOpen());
+    if (this.notifOpen()) {
+      this.notifications.refresh();
+    }
+  }
+
+  openNotification(n: NotificationItem): void {
+    if (!n.read) {
+      this.notifications.markRead(n._id);
+    }
+    this.notifOpen.set(false);
+    this.router.navigateByUrl(n.link || '/messages');
+  }
 
   closeMenu(): void {
     this.mobileMenuOpen.set(false);

@@ -407,10 +407,14 @@ interface PublicTutorApiResponse {
                       <input formControlName="scheduleDays" class="field" placeholder="e.g. Mon, Thu · 6:00 PM" />
                     </label>
                     <label>
-                      <span>Booking start date</span>
+                      <span>Admission start date (3-mo window)</span>
                       <input type="date" formControlName="bookingStartDate" class="field" />
                     </label>
                   </div>
+                  <label>
+                    <span>Tuition start date (decided by teacher at 50% seats)</span>
+                    <input type="date" formControlName="tuitionStartDate" class="field" />
+                  </label>
                   <div class="two-col">
                     <label>
                       <span>Carryover (blocked)</span>
@@ -456,7 +460,8 @@ interface PublicTutorApiResponse {
                     <span>
                       Admission: <strong>{{ b.bookingStartDate | date: 'mediumDate' }}</strong> →
                       <strong>{{ b.bookingEndDate | date: 'mediumDate' }}</strong>
-                      (3 mo) · Tuition starts <strong>{{ b.bookingStartDate | date: 'mediumDate' }}</strong>
+                      (3 mo) · Tuition starts:
+                      <strong>{{ b.tuitionStartDate ? (b.tuitionStartDate | date: 'mediumDate') : 'Decided by teacher at 50% seats' }}</strong>
                     </span>
                     <div class="window-actions">
                       <span
@@ -718,6 +723,7 @@ export class TutorProfileComponent {
     daysPerWeek: [2, [Validators.required, Validators.min(1), Validators.max(7)]],
     scheduleDays: ['Mon, Thu · 6:00 PM', Validators.required],
     bookingStartDate: [new Date().toISOString().slice(0, 10), Validators.required],
+    tuitionStartDate: [''],
     carryoverCount: [0, [Validators.required, Validators.min(0)]],
     newSeatsToAdd: [6, [Validators.required, Validators.min(0)]],
   });
@@ -929,6 +935,7 @@ export class TutorProfileComponent {
       daysPerWeek: b.daysPerWeek,
       scheduleDays: b.scheduleDays,
       bookingStartDate: b.bookingStartDate,
+      tuitionStartDate: b.tuitionStartDate ?? '',
       carryoverCount: b.carryoverCount,
       newSeatsToAdd: b.newSeatsToAdd,
     });
@@ -947,6 +954,7 @@ export class TutorProfileComponent {
         daysPerWeek: Number(v.daysPerWeek) || 2,
         scheduleDays: v.scheduleDays.trim(),
         bookingStartDate: v.bookingStartDate,
+        tuitionStartDate: v.tuitionStartDate || '',
         carryoverCount: Number(v.carryoverCount) || 0,
         newSeatsToAdd: Number(v.newSeatsToAdd) || 0,
       })
@@ -1003,7 +1011,7 @@ export class TutorProfileComponent {
           this.studentName.set('');
           this.tutor.set({ ...t, batches: res.batches });
           this.bookingMessage.set(
-            `Seat S${res.bookedSeatNumber} booked! You can join classes within the 3-month window.`,
+            `Seat S${res.bookedSeatNumber} booked! Please join from the tuition start date.`,
           );
         },
         error: (err: { error?: { message?: string | string[] } }) => {
