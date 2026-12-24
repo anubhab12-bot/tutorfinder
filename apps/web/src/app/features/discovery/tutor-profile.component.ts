@@ -129,6 +129,14 @@ interface TutorMetricsApiResponse {
                     <button type="button" class="btn btn-outline share-btn" (click)="copyProfileLink(t)">
                       {{ linkCopied() ? 'Link Copied' : 'Copy Profile Link' }}
                     </button>
+                    <a
+                      [href]="whatsappShareUrl(t)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-outline share-btn whatsapp-share-btn"
+                    >
+                      Share via WhatsApp
+                    </a>
                     @if (!isPeerTutorView() && joinedGuardianCommunities().length > 0) {
                       <button
                         type="button"
@@ -890,6 +898,8 @@ interface TutorMetricsApiResponse {
     .name-line h1 { font-size: 28px; margin: 0; }
     .share-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
     .share-btn { padding: 7px 14px; font-size: 12px; }
+    .whatsapp-share-btn { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
+    .whatsapp-share-btn:hover { background: #dcfce7; border-color: #86efac; }
     .share-direct-box { display: grid; gap: 8px; margin-top: 10px; max-width: 440px; }
     .share-select { width: 100%; padding: 7px 10px; font-size: 12px; }
     .share-note-input { width: 100%; padding: 8px 10px; font-size: 12px; }
@@ -1221,14 +1231,28 @@ export class TutorProfileComponent {
     });
   }
 
-  copyProfileLink(t: TutorCard): void {
-    if (typeof window === 'undefined') return;
+  private profileUrl(t: TutorCard): string {
+    if (typeof window === 'undefined') return `/tutor/${t.id}`;
     const baseHref = document.querySelector('base')?.getAttribute('href') || '/';
     const prefix = baseHref.endsWith('/') ? baseHref.slice(0, -1) : baseHref;
-    const url = `${window.location.origin}${prefix}/tutor/${t.id}`;
-    navigator.clipboard?.writeText(url).catch(() => {});
+    return `${window.location.origin}${prefix}/tutor/${t.id}`;
+  }
+
+  copyProfileLink(t: TutorCard): void {
+    if (typeof window === 'undefined') return;
+    navigator.clipboard?.writeText(this.profileUrl(t)).catch(() => {});
     this.linkCopied.set(true);
     setTimeout(() => this.linkCopied.set(false), 2500);
+  }
+
+  whatsappShareUrl(t: TutorCard): string {
+    const subjects = t.subjects.slice(0, 3).join(', ') || 'school subjects';
+    const classes = t.classes.slice(0, 3).join(', ') || 'school classes';
+    const fee = t.startingFee ? ` · Starting ₹${t.startingFee}/${this.formatUnit(t.billingUnit)}` : '';
+    const intro = this.isPeerTutorView()
+      ? `Check out this verified ${subjects} tutor for ${classes}${fee} on TutorFinder:`
+      : `Check out ${t.displayName} on TutorFinder — teaches ${subjects} for ${classes}${fee}:`;
+    return `https://wa.me/?text=${encodeURIComponent(`${intro} ${this.profileUrl(t)}`)}`;
   }
 
   toggleShareBox(t: TutorCard): void {
