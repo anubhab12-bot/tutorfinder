@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   NotFoundException,
   Param,
@@ -11,6 +12,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
@@ -38,6 +40,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { randomUUID } from 'crypto';
+import { Request } from 'express';
 import { Model } from 'mongoose';
 import {
   AuthenticatedRequest,
@@ -45,6 +48,7 @@ import {
   Roles,
   RolesGuard,
 } from '../auth/auth.guards';
+import { JwtPayload, verifyJwt } from '../auth/crypto.util';
 import {
   computeRankingScore,
   fuzzCoordinate,
@@ -302,7 +306,22 @@ export class TutorsController {
   constructor(
     @InjectModel(TutorProfileEntity.name)
     private readonly tutorModel: Model<TutorProfileDocument>,
+    private readonly config: ConfigService,
   ) {}
+
+  /** Parses an optional Bearer access token without rejecting unauthenticated callers. */
+  private extractOptionalUser(req: Request): JwtPayload | null {
+    const authHeader = req.headers?.authorization;
+    const token =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : '';
+    if (!token) return null;
+    const secret =
+      this.config.get<string>('JWT_ACCESS_SECRET') ?? 'dev-only-access-secret';
+    const payload = verifyJwt(token, secret);
+    return payload && payload.type === 'access' ? payload : null;
+  }
 
   @Get('taxonomy')
   @ApiOperation({ summary: 'Return supported subjects, classes, and boards' })
@@ -336,6 +355,7 @@ export class TutorsController {
       'Discover approved, published tutors using GeoJSON 2dsphere + ranking (privacy-safe)',
   })
   async findNearby(
+    @Req() req: Request,
     @Query('lat') latStr?: string,
     @Query('lng') lngStr?: string,
     @Query('radiusKm') radiusStr?: string,
@@ -361,6 +381,7 @@ export class TutorsController {
       throw new BadRequestException('Invalid latitude or longitude coordinates.');
     }
 
+    const caller = this.extractOptionalUser(req);
     const filter: Record<string, unknown> = {
       status: TutorProfileStatus.APPROVED,
       isPublished: true,
@@ -372,6 +393,9 @@ export class TutorsController {
         },
       },
     };
+    if (caller?.role === UserRole.TUTOR) {
+      filter.userId = caller.sub;
+    }
 
     if (subject) filter.subjects = subject;
     if (classLevel) filter.classes = classLevel;
@@ -821,7 +845,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
 
   @Get(':id')
   @ApiOperation({ summary: 'Get public tutor profile (privacy-safe)' })
-  async getPublicProfile(@Param('id') id: string) {
+  async getPublicProfile(@Req() req: Request, @Param('id') id: string) {
     const doc = await this.tutorModel.findOne({
       _id: id,
       status: TutorProfileStatus.APPROVED,
@@ -829,6 +853,12 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     });
     if (!doc) {
       throw new NotFoundException('Approved tutor profile not found.');
+    }
+    const caller = this.extractOptionalUser(req);
+    if (caller?.role === UserRole.TUTOR && doc.userId !== caller.sub) {
+      throw new ForbiddenException(
+        "Tutors cannot view another tutor's personal details.",
+      );
     }
     const [tLng, tLat] = doc.publicApproxLocation.coordinates;
     return {

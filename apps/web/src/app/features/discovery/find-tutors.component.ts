@@ -5,6 +5,7 @@ import {
   BatchSize,
   DISTANCE_BANDS,
   TeachingArrangement,
+  UserRole,
 } from '@tutorfinder/contracts';
 import { AuthStore } from '../../core/services/auth.store';
 import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
@@ -17,6 +18,21 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
   imports: [FormsModule, RouterLink, StateBannerComponent, NearbyTutorsMapComponent],
   template: `
     <section class="wrap page">
+      @if (auth.user()?.role === TUTOR_ROLE) {
+        <tf-state-banner
+          kind="error"
+          title="Tutor directory restricted"
+          message="As a tutor, you cannot view other tutors' personal details."
+        />
+        <p>
+          <a
+            [routerLink]="auth.user()?.tutorProfileId ? ['/tutor', auth.user()!.tutorProfileId!] : '/tutor/onboarding'"
+            class="btn btn-primary"
+          >
+            Go to My Tutor Profile
+          </a>
+        </p>
+      } @else {
       <div class="page-head">
         <div>
           <h1>Find tutors near you</h1>
@@ -220,6 +236,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
           />
         </aside>
       </div>
+      }
     </section>
   `,
   styles: `
@@ -271,6 +288,7 @@ export class FindTutorsComponent implements OnInit {
 
   readonly HOME_VISIT = TeachingArrangement.HOME_VISIT;
   readonly TUTOR_LOCATION = TeachingArrangement.TUTOR_LOCATION;
+  readonly TUTOR_ROLE = UserRole.TUTOR;
   readonly distanceBands = DISTANCE_BANDS;
 
   readonly isSuggested = signal(
