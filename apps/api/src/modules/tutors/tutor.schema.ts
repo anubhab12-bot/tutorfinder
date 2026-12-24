@@ -61,6 +61,18 @@ export class BookedSeatEntry {
 }
 
 @Schema({ _id: false })
+export class BatchAnnouncementEntry {
+  @Prop({ required: true })
+  id!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 400 })
+  message!: string;
+
+  @Prop({ default: () => new Date() })
+  createdAt!: Date;
+}
+
+@Schema({ _id: false })
 export class TutorBatchEntry {
   @Prop({ required: true })
   batchId!: string;
@@ -94,6 +106,12 @@ export class TutorBatchEntry {
 
   @Prop({ type: [BookedSeatEntry], default: [] })
   bookedSeats!: BookedSeatEntry[];
+
+  @Prop({ type: [BatchAnnouncementEntry], default: [] })
+  announcements?: BatchAnnouncementEntry[];
+
+  @Prop({ type: [String], default: [] })
+  waitlistUserIds?: string[];
 }
 
 @Schema({ collection: 'tutor_profiles', timestamps: true })
