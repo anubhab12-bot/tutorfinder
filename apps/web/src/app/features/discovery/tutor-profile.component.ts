@@ -800,17 +800,27 @@ interface TutorMetricsApiResponse {
                             <span class="poll-sub">→ {{ b.nextClassLevel || 'Next Class' }}</span>
                           </div>
                           <div class="poll-counts">
+                            @if (b.carryoverPromptActive) {
+                              <span class="poll-stat yes">Sent ✓</span>
+                            } @else if (b.carryoverAskDate) {
+                              <span class="poll-stat sched">Scheduled ✓</span>
+                            }
                             <span class="poll-stat yes">Yes {{ b.carryoverYesCount ?? 0 }}</span>
                             <span class="poll-stat no">No {{ b.carryoverNoCount ?? 0 }}</span>
                           </div>
                         </div>
                         <p class="muted small">
-                          @if (b.carryoverAskDate) {
-                            <span>Scheduled for {{ b.carryoverAskDate | date: 'medium' }}</span>
+                          @if (b.carryoverPromptActive) {
+                            <span>Poll is active for enrolled guardians{{ b.carryoverAskDate ? ' (since ' + (b.carryoverAskDate | date: 'medium') + ')' : '' }}.</span>
+                          } @else if (b.carryoverAskDate) {
+                            <span>Scheduled for <strong>{{ b.carryoverAskDate | date: 'medium' }}</strong></span>
                           } @else {
                             <span>Set when to ask enrolled guardians (Yes / No)</span>
                           }
                         </p>
+                        @if (carryoverNotice()) {
+                          <p class="poll-saved-msg">{{ carryoverNotice() }}</p>
+                        }
                         <div class="poll-datetime-grid">
                           <label class="poll-field">
                             <span>Date</span>
@@ -1188,7 +1198,9 @@ interface TutorMetricsApiResponse {
     .poll-counts { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
     .poll-stat { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
     .poll-stat.yes { background: var(--green-soft); color: var(--green); }
+    .poll-stat.sched { background: var(--purple-soft); color: var(--purple); }
     .poll-stat.no { background: var(--white); color: var(--muted); border: 1px solid var(--line); }
+    .poll-saved-msg { margin: 0; font-size: 12px; font-weight: 700; color: var(--green); }
     .poll-datetime-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px; }
     .poll-field { display: grid; gap: 4px; font-size: 11px; font-weight: 700; color: var(--muted); }
     .poll-input { padding: 8px 10px; font-size: 13px; border-radius: 9px; background: var(--white); }
@@ -1272,6 +1284,7 @@ export class TutorProfileComponent {
   readonly promotingSeat = signal<number | null>(null);
   readonly askingCarryover = signal(false);
   readonly savingCarryoverSchedule = signal(false);
+  readonly carryoverNotice = signal('');
   readonly respondingCarryover = signal(false);
   readonly pendingRelease = signal<{
     batchId: string;
@@ -1819,6 +1832,7 @@ export class TutorProfileComponent {
     if (!t || this.savingCarryoverSchedule()) return;
     this.savingCarryoverSchedule.set(true);
     this.bookingError.set('');
+    this.carryoverNotice.set('');
     const carryoverAskIso = carryoverAskDate
       ? new Date(carryoverAskDate).toISOString()
       : '';
@@ -1831,10 +1845,11 @@ export class TutorProfileComponent {
         next: (res) => {
           this.savingCarryoverSchedule.set(false);
           this.tutor.set({ ...t, batches: res.batches });
-          this.bookingMessage.set(
+          this.notifications.refresh();
+          this.carryoverNotice.set(
             res.carryoverAskDate
-              ? 'Carryover poll date & time scheduled.'
-              : 'Carryover poll schedule cleared.',
+              ? 'Saved! Scheduled notification added to your bell.'
+              : 'Schedule cleared.',
           );
         },
         error: () => this.savingCarryoverSchedule.set(false),
