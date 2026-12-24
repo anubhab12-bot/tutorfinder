@@ -7,6 +7,7 @@ import {
   inject,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
@@ -17,21 +18,64 @@ import { TutorCard } from '../../core/services/tutor-catalog.service';
   selector: 'tf-nearby-tutors-map',
   standalone: true,
   template: `
-    <div
-      #mapEl
-      class="tf-leaflet-map"
-      [style.height.px]="height()"
-      role="region"
-      aria-label="Interactive nearby tutors map"
-    ></div>
+    <div class="tf-map-wrap">
+      <div
+        #mapEl
+        class="tf-leaflet-map"
+        [style.height.px]="height()"
+        role="region"
+        aria-label="Interactive nearby tutors map"
+      ></div>
+      <button
+        type="button"
+        class="tf-reset-loc-btn"
+        title="Reset to my current location"
+        aria-label="Reset to my current location"
+        [disabled]="locating()"
+        (click)="resetToMyLocation()"
+      >
+        {{ locating() ? '…' : '◎' }}
+      </button>
+    </div>
   `,
   styles: `
+    .tf-map-wrap {
+      position: relative;
+      width: 100%;
+    }
     .tf-leaflet-map {
       width: 100%;
       border-radius: 14px;
       border: 1px solid var(--line);
       overflow: hidden;
       z-index: 1;
+    }
+    .tf-reset-loc-btn {
+      position: absolute;
+      right: 12px;
+      bottom: 26px;
+      z-index: 500;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+      background: #ffffff;
+      color: #1e3a8a;
+      font-size: 20px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      box-shadow: 0 3px 12px rgba(17, 24, 39, 0.18);
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    .tf-reset-loc-btn:hover:not(:disabled) {
+      background: #f8fafc;
+      transform: scale(1.05);
+    }
+    .tf-reset-loc-btn:disabled {
+      opacity: 0.65;
+      cursor: wait;
     }
     :host ::ng-deep .tf-user-dot {
       width: 18px;
@@ -48,8 +92,8 @@ import { TutorCard } from '../../core/services/tutor-catalog.service';
     }
     :host ::ng-deep .tf-price-pin {
       background: #ffffff;
-      color: #5848e8;
-      border: 2px solid #5848e8;
+      color: #1e3a8a;
+      border: 2px solid #1e3a8a;
       border-radius: 20px;
       padding: 4px 9px;
       font: 800 12px/1 'Plus Jakarta Sans', system-ui, sans-serif;
@@ -60,7 +104,7 @@ import { TutorCard } from '../../core/services/tutor-catalog.service';
       cursor: pointer;
     }
     :host ::ng-deep .tf-price-pin.active {
-      background: #5848e8;
+      background: #1e3a8a;
       color: #ffffff;
       transform: translate(-50%, -50%) scale(1.16);
       z-index: 999 !important;
@@ -82,7 +126,7 @@ import { TutorCard } from '../../core/services/tutor-catalog.service';
       margin-bottom: 6px;
     }
     :host ::ng-deep .tf-popup button {
-      background: #5848e8;
+      background: #1e3a8a;
       color: #fff;
       border: 0;
       border-radius: 8px;
@@ -107,6 +151,7 @@ export class NearbyTutorsMapComponent implements AfterViewInit, OnDestroy {
 
   readonly tutorSelected = output<string>();
   readonly centerChanged = output<{ lat: number; lng: number }>();
+  readonly locating = signal(false);
 
   private map: L.Map | null = null;
   private userLayer = L.layerGroup();
@@ -162,6 +207,33 @@ export class NearbyTutorsMapComponent implements AfterViewInit, OnDestroy {
 
     this.renderUserAndCircle(lat, lng, this.radiusKm());
     this.renderTutorPins(this.tutors(), this.selectedId());
+  }
+
+  resetToMyLocation(): void {
+    const fallback = () => {
+      const lat = this.centerLat();
+      const lng = this.centerLng();
+      this.map?.setView([lat, lng], this.radiusKm() <= 3 ? 14 : 13, { animate: true });
+    };
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      fallback();
+      return;
+    }
+    this.locating.set(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        this.locating.set(false);
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        this.centerChanged.emit({ lat, lng });
+        this.map?.setView([lat, lng], 14, { animate: true });
+      },
+      () => {
+        this.locating.set(false);
+        fallback();
+      },
+      { enableHighAccuracy: true, timeout: 6000 },
+    );
   }
 
   private renderUserAndCircle(lat: number, lng: number, radiusKm: number): void {
