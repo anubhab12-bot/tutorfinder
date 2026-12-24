@@ -12,6 +12,7 @@ import {
 } from '@tutorfinder/contracts';
 import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
+import { CommunityStore } from '../../core/services/community.store';
 import {
   TutorBatchView,
   TutorCard,
@@ -100,17 +101,45 @@ interface PublicTutorApiResponse {
                     </p>
                   }
                   <div class="share-actions">
-                    <button type="button" class="share-chip-btn" (click)="copyProfileLink(t)">
-                      {{ linkCopied() ? 'Profile Link Copied ✓' : '🔗 Copy Profile Link' }}
+                    <button type="button" class="btn btn-outline share-btn" (click)="copyProfileLink(t)">
+                      {{ linkCopied() ? 'Link Copied' : 'Copy Profile Link' }}
                     </button>
-                    <a
-                      routerLink="/community"
-                      [queryParams]="{ shareTutorId: t.id, shareTutorName: t.displayName }"
-                      class="share-chip-btn share-comm-btn"
-                    >
-                      📢 Share to Community
-                    </a>
+                    @if (!isPeerTutorView() && joinedGuardianCommunities().length > 0) {
+                      <button
+                        type="button"
+                        class="btn btn-outline share-btn"
+                        (click)="shareBoxOpen.set(!shareBoxOpen())"
+                      >
+                        Share to Community
+                      </button>
+                    }
                   </div>
+                  @if (shareBoxOpen() && joinedGuardianCommunities().length > 0) {
+                    <div class="share-direct-box">
+                      <select
+                        class="field share-select"
+                        [value]="selectedCommunityId()"
+                        (change)="selectedCommunityId.set($any($event.target).value)"
+                      >
+                        @for (c of joinedGuardianCommunities(); track c.id) {
+                          <option [value]="c.id">{{ c.name }}</option>
+                        }
+                      </select>
+                      <button
+                        type="button"
+                        class="btn btn-primary share-btn"
+                        (click)="shareDirectlyToCommunity(t)"
+                      >
+                        Post Referral
+                      </button>
+                    </div>
+                  }
+                  @if (sharedCommunityName()) {
+                    <p class="share-done">
+                      Shared to <strong>{{ sharedCommunityName() }}</strong> ·
+                      <a [routerLink]="['/community', lastSharedCommunityId()]">Open Community</a>
+                    </p>
+                  }
                 </div>
               </div>
 
@@ -606,10 +635,12 @@ interface PublicTutorApiResponse {
     .bigavatar-img { object-fit: cover; border: 1px solid var(--line); }
     .name-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .name-line h1 { font-size: 28px; margin: 0; }
-    .share-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-    .share-chip-btn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
-    .share-chip-btn:hover { border-color: var(--purple); color: var(--purple); }
-    .share-comm-btn { background: var(--purple-soft); border-color: #dbe4ff; color: var(--purple); }
+    .share-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .share-btn { padding: 7px 14px; font-size: 12px; }
+    .share-direct-box { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+    .share-select { flex: 1; min-width: 180px; padding: 7px 10px; font-size: 12px; }
+    .share-done { margin: 8px 0 0; font-size: 12px; color: var(--green); }
+    .share-done a { color: var(--purple); font-weight: 700; text-decoration: underline; }
     .headline { margin: 4px 0 2px; font-weight: 600; color: var(--ink); font-size: 14px; }
     .loc-line { margin: 0; font-size: 13px; }
     .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
@@ -705,11 +736,21 @@ export class TutorProfileComponent {
   private readonly api = inject(ApiService);
   readonly auth = inject(AuthStore);
   private readonly catalog = inject(TutorCatalogService);
+  private readonly communityStore = inject(CommunityStore);
 
   readonly HOME_VISIT = TeachingArrangement.HOME_VISIT;
   readonly tutor = signal<TutorCard | null>(null);
   readonly loading = signal(false);
   readonly linkCopied = signal(false);
+  readonly shareBoxOpen = signal(false);
+  readonly selectedCommunityId = signal('');
+  readonly sharedCommunityName = signal('');
+  readonly lastSharedCommunityId = signal('');
+  readonly joinedGuardianCommunities = computed(() =>
+    this.communityStore
+      .communities()
+      .filter((c) => c.audience === 'GUARDIAN' && c.joined),
+  );
   readonly restrictedForTutor = signal(false);
   readonly bioExpanded = signal(false);
   readonly submitted = signal(false);
@@ -830,6 +871,28 @@ export class TutorProfileComponent {
     navigator.clipboard?.writeText(url).catch(() => {});
     this.linkCopied.set(true);
     setTimeout(() => this.linkCopied.set(false), 2500);
+  }
+
+  shareDirectlyToCommunity(t: TutorCard): void {
+    const joined = this.joinedGuardianCommunities();
+    if (joined.length === 0) return;
+    const targetId = this.selectedCommunityId() || joined[0].id;
+    const target = joined.find((c) => c.id === targetId) ?? joined[0];
+    this.communityStore.addPost({
+      id: `p-${Date.now()}`,
+      communityId: target.id,
+      authorName: this.auth.user()?.fullName || 'Guardian',
+      postType: 'REFERRAL',
+      body: `@everyone Check out ${t.displayName}'s verified TutorFinder profile: /tutor/${t.id} #Referral`,
+      createdAt: new Date().toISOString().slice(0, 10),
+      score: 1,
+      userVote: 1,
+      comments: [],
+      flagged: false,
+    });
+    this.shareBoxOpen.set(false);
+    this.lastSharedCommunityId.set(target.id);
+    this.sharedCommunityName.set(target.name);
   }
 
   hasLongBio(html?: string): boolean {
