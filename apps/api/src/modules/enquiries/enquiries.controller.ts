@@ -74,10 +74,15 @@ class UpdateEnquiryStatusDto {
 }
 
 class SendEnquiryMessageDto {
+  @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(1500)
-  body!: string;
+  body?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  stickerId?: string;
 }
 
 @ApiTags('Enquiries')
@@ -248,7 +253,15 @@ export class EnquiriesController {
 
     const sender = await this.userModel.findById(userId).lean();
     const isConfirmed = enquiry.admissionStatus === 'CONFIRMED';
-    const masked = maskContactInfo(dto.body.trim(), isConfirmed);
+    const rawBody = (dto.body ?? '').trim();
+    const stickerId = dto.stickerId?.trim() || null;
+    if (!rawBody && !stickerId) {
+      throw new NotFoundException('Message body or sticker is required.');
+    }
+
+    const masked = rawBody
+      ? maskContactInfo(rawBody, isConfirmed)
+      : { text: stickerId ?? '', wasMasked: false };
 
     const message = await this.messageModel.create({
       enquiryId: String(enquiry._id),
@@ -256,6 +269,7 @@ export class EnquiriesController {
       senderRole: req.user!.role,
       senderName: sender?.fullName ?? (isTutor ? enquiry.tutorName : enquiry.parentName),
       body: masked.text,
+      stickerId,
       wasMasked: masked.wasMasked,
     });
 

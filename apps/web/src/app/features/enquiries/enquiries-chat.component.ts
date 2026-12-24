@@ -32,9 +32,28 @@ interface EnquiryMessageApi {
   senderRole: string;
   senderName: string;
   body: string;
+  stickerId?: string | null;
   wasMasked: boolean;
   createdAt: string;
 }
+
+interface ChatSticker {
+  id: string;
+  emoji: string;
+  label: string;
+  anim: 'bounce' | 'pulse' | 'wiggle' | 'pop';
+}
+
+const CHAT_STICKERS: ChatSticker[] = [
+  { id: 'wave-hi', emoji: '👋', label: 'Hello!', anim: 'wiggle' },
+  { id: 'thumbs-up', emoji: '👍', label: 'Sounds good!', anim: 'bounce' },
+  { id: 'calendar-ok', emoji: '📅', label: 'Timing works!', anim: 'pulse' },
+  { id: 'book-yay', emoji: '📚', label: 'Ready to learn!', anim: 'bounce' },
+  { id: 'bulb-idea', emoji: '💡', label: 'Quick question', anim: 'pulse' },
+  { id: 'star-student', emoji: '🌟', label: 'Great progress!', anim: 'pop' },
+  { id: 'trophy-top', emoji: '🏆', label: 'Exam ready!', anim: 'bounce' },
+  { id: 'party-confirmed', emoji: '🎉', label: 'Confirmed!', anim: 'pop' },
+];
 
 @Component({
   selector: 'tf-enquiries-chat',
@@ -141,6 +160,18 @@ interface EnquiryMessageApi {
                 @for (m of messages(); track m._id) {
                   @if (m.senderName === 'TutorFinder System') {
                     <div class="system-pill">{{ m.body }}</div>
+                  } @else if (m.stickerId && getSticker(m.stickerId)) {
+                    @let st = getSticker(m.stickerId)!;
+                    <div class="bubble-wrap" [class.mine]="m.senderUserId === currentUserId()">
+                      <div class="sticker-bubble" [class.mine]="m.senderUserId === currentUserId()">
+                        <span class="sticker-emoji" [attr.data-anim]="st.anim">{{ st.emoji }}</span>
+                        <span class="sticker-label">{{ st.label }}</span>
+                        <div class="msg-foot sticker-foot">
+                          <span>{{ m.senderUserId === currentUserId() ? 'You' : m.senderName }}</span>
+                          <span>· {{ m.createdAt | date: 'shortTime' }}</span>
+                        </div>
+                      </div>
+                    </div>
                   } @else {
                     <div class="bubble-wrap" [class.mine]="m.senderUserId === currentUserId()">
                       <div class="bubble" [class.mine]="m.senderUserId === currentUserId()">
@@ -158,7 +189,32 @@ interface EnquiryMessageApi {
                 }
               </div>
 
+              @if (stickerPickerOpen()) {
+                <div class="sticker-tray" role="region" aria-label="Stickers and animated reactions">
+                  <div class="tray-head">
+                    <strong>Stickers &amp; Animated Reactions</strong>
+                    <button type="button" class="tray-close" (click)="stickerPickerOpen.set(false)">Close</button>
+                  </div>
+                  <div class="sticker-grid">
+                    @for (st of stickers; track st.id) {
+                      <button type="button" class="sticker-btn" (click)="sendSticker(st)">
+                        <span class="sticker-emoji sm" [attr.data-anim]="st.anim">{{ st.emoji }}</span>
+                        <span>{{ st.label }}</span>
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+
               <form [formGroup]="chatForm" (ngSubmit)="sendMessage()" class="composer">
+                <button
+                  type="button"
+                  class="btn btn-outline sticker-toggle"
+                  title="Stickers & GIF reactions"
+                  (click)="stickerPickerOpen.set(!stickerPickerOpen())"
+                >
+                  😊
+                </button>
                 <input
                   formControlName="body"
                   class="field"
@@ -215,7 +271,28 @@ interface EnquiryMessageApi {
     .msg-body { margin: 0; font-size: 14px; line-height: 1.45; word-break: break-word; }
     .msg-foot { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 10px; opacity: 0.78; }
     .masked-tag { background: #fee2e2; color: #b91c1c; font-weight: 800; padding: 1px 6px; border-radius: 8px; opacity: 1; }
-    .composer { display: flex; gap: 10px; padding: 12px 16px; background: var(--white); border-top: 1px solid var(--line); }
+    .sticker-bubble { background: var(--white); border: 1px solid var(--line); border-radius: 18px; padding: 12px 16px; display: grid; justify-items: center; gap: 4px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05); }
+    .sticker-bubble.mine { background: var(--purple-soft); border-color: #d9d5ff; }
+    .sticker-emoji { font-size: 40px; line-height: 1.1; display: inline-block; }
+    .sticker-emoji.sm { font-size: 26px; }
+    .sticker-label { font-size: 12px; font-weight: 700; color: var(--ink); }
+    .sticker-foot { color: var(--muted); opacity: 1; }
+    .sticker-tray { background: var(--white); border-top: 1px solid var(--line); padding: 12px 16px; display: grid; gap: 10px; }
+    .tray-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+    .tray-close { border: 0; background: transparent; color: var(--purple); font-weight: 700; cursor: pointer; }
+    .sticker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .sticker-btn { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 8px 6px; display: grid; justify-items: center; gap: 3px; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .sticker-btn:hover { border-color: var(--purple); background: var(--purple-soft); }
+    .sticker-toggle { border-radius: 50%; width: 42px; height: 42px; padding: 0; display: grid; place-items: center; font-size: 18px; flex-shrink: 0; }
+    [data-anim='bounce'] { animation: tfBounce 1.8s ease-in-out infinite; }
+    [data-anim='wiggle'] { animation: tfWiggle 1.6s ease-in-out infinite; }
+    [data-anim='pulse'] { animation: tfPulse 1.8s ease-in-out infinite; }
+    [data-anim='pop'] { animation: tfPop 2s ease-in-out infinite; }
+    @keyframes tfBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+    @keyframes tfWiggle { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
+    @keyframes tfPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+    @keyframes tfPop { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.12) rotate(6deg); } }
+    .composer { display: flex; gap: 10px; padding: 12px 16px; background: var(--white); border-top: 1px solid var(--line); align-items: center; }
     .field { flex: 1; border: 1px solid var(--line); border-radius: 24px; padding: 10px 16px; background: var(--bg); color: var(--ink); }
     .send-btn { border-radius: 24px; padding: 10px 22px; }
     .small { font-size: 12px; margin: 0; }
@@ -238,6 +315,8 @@ export class EnquiriesChatComponent implements OnDestroy {
   readonly loading = signal(true);
   readonly sending = signal(false);
   readonly confirming = signal(false);
+  readonly stickerPickerOpen = signal(false);
+  readonly stickers = CHAT_STICKERS;
   readonly maskNotice = signal('');
   readonly enquiries = signal<EnquiryRecordApi[]>([]);
   readonly activeEnquiry = signal<EnquiryRecordApi | null>(null);
@@ -341,6 +420,34 @@ export class EnquiriesChatComponent implements OnDestroy {
             }
           }
         },
+      });
+  }
+
+  getSticker(id: string): ChatSticker | undefined {
+    return CHAT_STICKERS.find((s) => s.id === id);
+  }
+
+  sendSticker(sticker: ChatSticker): void {
+    const active = this.activeEnquiry();
+    if (!active || this.sending()) return;
+    this.sending.set(true);
+    this.stickerPickerOpen.set(false);
+    this.api
+      .post<{
+        message: EnquiryMessageApi;
+        wasMasked: boolean;
+        notice: string | null;
+      }>(`/enquiries/${active._id}/messages`, {
+        stickerId: sticker.id,
+        body: sticker.label,
+      })
+      .subscribe({
+        next: (res) => {
+          this.sending.set(false);
+          this.messages.update((list) => [...list, res.message]);
+          this.scrollToBottom();
+        },
+        error: () => this.sending.set(false),
       });
   }
 

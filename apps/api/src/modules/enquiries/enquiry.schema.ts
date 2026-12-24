@@ -78,6 +78,9 @@ export class EnquiryMessageEntity {
   @Prop({ required: true, maxlength: 1500 })
   body!: string;
 
+  @Prop({ type: String, default: null })
+  stickerId?: string | null;
+
   @Prop({ default: false })
   wasMasked!: boolean;
 }
