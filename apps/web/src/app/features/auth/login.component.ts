@@ -98,10 +98,21 @@ interface TutorMeResponse {
               </select>
             </label>
             <label>
-              <span>Mobile number</span>
+              <span>Mobile number (10 digits)</span>
               <div class="inline-row">
-                <input type="tel" formControlName="phone" class="field" placeholder="+91 98765 43210" />
-                <button type="button" class="btn btn-outline" [disabled]="loading()" (click)="sendOtp()">
+                <div class="phone-wrap">
+                  <span class="prefix">+91</span>
+                  <input
+                    type="tel"
+                    formControlName="phone"
+                    maxlength="10"
+                    inputmode="numeric"
+                    class="field phone-input"
+                    placeholder="9876543210"
+                    (input)="sanitizeOtpPhone($event)"
+                  />
+                </div>
+                <button type="button" class="btn btn-outline" [disabled]="loading() || otpForm.controls.phone.invalid" (click)="sendOtp()">
                   {{ otpSent() ? 'Resend' : 'Send OTP' }}
                 </button>
               </div>
@@ -139,6 +150,9 @@ interface TutorMeResponse {
     label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; }
     .inline-row { display: flex; gap: 8px; }
     .field { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 11px; background: var(--white); }
+    .phone-wrap { flex: 1; display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--white); overflow: hidden; }
+    .prefix { padding: 11px 12px; background: var(--bg); border-right: 1px solid var(--line); font-weight: 700; font-size: 13px; color: var(--ink); }
+    .phone-input { border: 0; border-radius: 0; }
     .full { width: 100%; }
     .footer-note { text-align: center; margin: 4px 0 0; }
     .link { color: var(--purple); font-weight: 700; }
@@ -166,9 +180,16 @@ export class LoginComponent {
 
   readonly otpForm = this.fb.nonNullable.group({
     role: [UserRole.PARENT as UserRole.PARENT | UserRole.TUTOR, Validators.required],
-    phone: ['', [Validators.required, Validators.minLength(10)]],
+    phone: ['', [Validators.required, Validators.pattern(/^\d{10}$/)]],
     otp: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(6)]],
   });
+
+  sanitizeOtpPhone(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const digits = input.value.replace(/\D/g, '').slice(0, 10);
+    input.value = digits;
+    this.otpForm.controls.phone.setValue(digits, { emitEvent: false });
+  }
 
   signInWithGoogle(): void {
     const saved = this.auth.findSavedProfile(UserRole.PARENT, {
@@ -202,7 +223,7 @@ export class LoginComponent {
       );
       return;
     }
-    const phone = this.otpForm.controls.phone.value.trim();
+    const phone = `+91${this.otpForm.controls.phone.value.trim()}`;
     this.loading.set(true);
     this.statusMessage.set('');
     try {
