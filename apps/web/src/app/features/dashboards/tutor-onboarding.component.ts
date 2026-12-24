@@ -1,4 +1,5 @@
 import { Component, ElementRef, ViewChild, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -10,6 +11,7 @@ import {
 } from '@tutorfinder/contracts';
 import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
+import { GeocodingService } from '../../core/services/geocoding.service';
 import {
   INDIA_STATES,
   INDIA_STATES_CITIES,
@@ -469,6 +471,7 @@ export class TutorOnboardingComponent {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthStore);
+  private readonly geocoding = inject(GeocodingService);
   readonly catalog = inject(TutorCatalogService);
   private readonly router = inject(Router);
 
@@ -541,6 +544,23 @@ export class TutorOnboardingComponent {
   });
 
   constructor() {
+    this.form.controls.pincode.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe((pin) => {
+        if (/^\d{6}$/.test(pin ?? '') && this.locationStatus() !== 'granted') {
+          void this.applyPincodeCoords(pin!);
+        }
+      });
+
+    const initialPin = this.auth.user()?.pincode;
+    if (
+      initialPin &&
+      /^\d{6}$/.test(initialPin) &&
+      !this.auth.user()?.locationConsentGranted
+    ) {
+      void this.applyPincodeCoords(initialPin);
+    }
+
     const token = this.auth.accessToken();
     if (token && !token.startsWith('preview-')) {
       this.api.get<{
@@ -813,7 +833,10 @@ export class TutorOnboardingComponent {
           this.form.controls.city.setValue(cityVal);
         }
         if (a?.postcode) {
-          this.form.controls.pincode.setValue(a.postcode.replace(/\D/g, '').slice(0, 6));
+          this.form.controls.pincode.setValue(
+            a.postcode.replace(/\D/g, '').slice(0, 6),
+            { emitEvent: false },
+          );
         }
         const label = [a?.neighbourhood ?? a?.suburb, cityVal, a?.state]
           .filter(Boolean)
@@ -827,9 +850,28 @@ export class TutorOnboardingComponent {
     }
   }
 
-  submit(): void {
+  private async applyPincodeCoords(pincode: string): Promise<void> {
+    const hit = await this.geocoding.geocodePincode(
+      pincode,
+      this.form.controls.city.value,
+      this.form.controls.state.value,
+    );
+    if (hit && this.locationStatus() !== 'granted') {
+      this.coords.set({ lat: hit.lat, lng: hit.lng });
+      if (!this.form.controls.areaLabel.value.trim() && hit.label) {
+        this.form.controls.areaLabel.setValue(
+          hit.label.split(',').slice(0, 2).join(',').trim(),
+        );
+      }
+    }
+  }
+
+  async submit(): Promise<void> {
     if (this.form.invalid || this.saving()) return;
     const v = this.form.getRawValue();
+    if (this.locationStatus() !== 'granted' && /^\d{6}$/.test(v.pincode)) {
+      await this.applyPincodeCoords(v.pincode);
+    }
     const name = v.displayName.trim() || 'New Tutor';
     const initials = name
       .split(/\s+/)

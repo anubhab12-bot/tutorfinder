@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   FormArray,
   FormBuilder,
@@ -14,6 +15,7 @@ import {
 } from '@tutorfinder/contracts';
 import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
+import { GeocodingService } from '../../core/services/geocoding.service';
 import {
   INDIA_STATES,
   INDIA_STATES_CITIES,
@@ -249,6 +251,7 @@ export class ParentOnboardingComponent {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthStore);
+  private readonly geocoding = inject(GeocodingService);
   private readonly router = inject(Router);
   readonly catalog = inject(TutorCatalogService);
 
@@ -273,6 +276,36 @@ export class ParentOnboardingComponent {
         : [this.createChildGroup()],
     ),
   });
+
+  constructor() {
+    this.form.controls.pincode.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe((pin) => {
+        if (/^\d{6}$/.test(pin ?? '') && this.locationStatus() !== 'granted') {
+          void this.applyPincodeCoords(pin!);
+        }
+      });
+
+    const initialPin = this.auth.user()?.pincode;
+    if (
+      initialPin &&
+      /^\d{6}$/.test(initialPin) &&
+      !this.auth.user()?.locationConsentGranted
+    ) {
+      void this.applyPincodeCoords(initialPin);
+    }
+  }
+
+  private async applyPincodeCoords(pincode: string): Promise<void> {
+    const hit = await this.geocoding.geocodePincode(
+      pincode,
+      this.form.controls.city.value,
+      this.form.controls.state.value,
+    );
+    if (hit && this.locationStatus() !== 'granted') {
+      this.coords.set({ lat: hit.lat, lng: hit.lng });
+    }
+  }
 
   cityOptions(): string[] {
     const selectedState = this.form.controls.state.value;
@@ -373,7 +406,10 @@ export class ParentOnboardingComponent {
               this.form.controls.city.setValue(cityVal);
             }
             if (a?.postcode) {
-              this.form.controls.pincode.setValue(a.postcode.replace(/\D/g, '').slice(0, 6));
+              this.form.controls.pincode.setValue(
+                a.postcode.replace(/\D/g, '').slice(0, 6),
+                { emitEvent: false },
+              );
             }
             const shortLabel = [
               a?.neighbourhood ?? a?.suburb,
