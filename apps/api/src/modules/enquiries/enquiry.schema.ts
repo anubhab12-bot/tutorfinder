@@ -54,6 +54,26 @@ export class EnquiryEntity {
 
   @Prop({ type: Date, default: null })
   admissionConfirmedAt?: Date | null;
+
+  @Prop({
+    type: {
+      classLevel: { type: String, required: true },
+      subject: { type: String, required: true },
+      tutorAgreed: { type: Boolean, default: false },
+      guardianAgreed: { type: Boolean, default: false },
+      proposedByRole: { type: String, required: true },
+      proposedAt: { type: Date, default: Date.now },
+    },
+    default: null,
+  })
+  pendingAgreement?: {
+    classLevel: string;
+    subject: string;
+    tutorAgreed: boolean;
+    guardianAgreed: boolean;
+    proposedByRole: string;
+    proposedAt: Date;
+  } | null;
 }
 
 export type EnquiryDocument = EnquiryEntity & Document;

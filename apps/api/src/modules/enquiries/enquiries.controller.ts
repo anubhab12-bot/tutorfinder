@@ -21,7 +21,7 @@ import {
   TutorProfileStatus,
   UserRole,
 } from '@tutorfinder/contracts';
-import { IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { randomUUID } from 'crypto';
 import { Model } from 'mongoose';
 import {
@@ -105,6 +105,11 @@ class ConfirmAdmissionDto {
   @IsString()
   @MaxLength(80)
   subject?: string;
+}
+
+class AgreeBatchDto extends ConfirmAdmissionDto {
+  @IsBoolean()
+  agree!: boolean;
 }
 
 @ApiTags('Enquiries')
@@ -431,6 +436,99 @@ export class EnquiriesController {
     };
   }
 
+  @Post(':id/agree-batch')
+  @ApiOperation({ summary: 'Record mutual tutor/guardian agreement to create & confirm a batch' })
+  async agreeBatch(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() dto: AgreeBatchDto,
+  ) {
+    const enquiry = await this.enquiryModel.findById(id);
+    if (!enquiry) {
+      throw new NotFoundException('Enquiry not found.');
+    }
+    const userId = req.user!.sub;
+    const isTutor = enquiry.tutorUserId === userId;
+    const isGuardian = enquiry.parentUserId === userId;
+    if (!isTutor && !isGuardian) {
+      throw new ForbiddenException('You do not own this enquiry.');
+    }
+
+    const existing = enquiry.pendingAgreement;
+    const targetClassLevel =
+      dto.classLevel?.trim() || existing?.classLevel || enquiry.classLevel;
+    const targetSubject =
+      dto.subject?.trim() || existing?.subject || enquiry.subject;
+    const actorLabel = isTutor ? enquiry.tutorName : enquiry.parentName;
+    const otherUserId = isTutor ? enquiry.parentUserId : enquiry.tutorUserId;
+    const otherLabel = isTutor ? 'Guardian' : 'Tutor';
+
+    if (!dto.agree) {
+      enquiry.pendingAgreement = null;
+      await enquiry.save();
+      await this.messageModel.create({
+        enquiryId: String(enquiry._id),
+        senderUserId: userId,
+        senderRole: req.user!.role,
+        senderName: 'TutorFinder System',
+        body: `${actorLabel} declined batch creation for ${targetClassLevel} (${targetSubject}).`,
+        wasMasked: false,
+      });
+      return { enquiry, finalized: false };
+    }
+
+    const sameTarget =
+      existing &&
+      existing.classLevel.toLowerCase() === targetClassLevel.toLowerCase();
+
+    const tutorAgreed = isTutor ? true : (sameTarget ? existing.tutorAgreed : false);
+    const guardianAgreed = isGuardian
+      ? true
+      : (sameTarget ? existing.guardianAgreed : false);
+
+    if (tutorAgreed && guardianAgreed) {
+      enquiry.pendingAgreement = null;
+      const finalized = await this.finalizeMutualBatchConfirmation(
+        enquiry,
+        userId,
+        req.user!.role,
+        targetClassLevel,
+        targetSubject,
+      );
+      return { enquiry: finalized, finalized: true };
+    }
+
+    enquiry.pendingAgreement = {
+      classLevel: targetClassLevel,
+      subject: targetSubject,
+      tutorAgreed,
+      guardianAgreed,
+      proposedByRole: req.user!.role,
+      proposedAt: new Date(),
+    };
+    await enquiry.save();
+
+    await this.messageModel.create({
+      enquiryId: String(enquiry._id),
+      senderUserId: userId,
+      senderRole: req.user!.role,
+      senderName: 'TutorFinder System',
+      body: `${actorLabel} agreed to create & confirm ${targetClassLevel} (${targetSubject}). Waiting for ${otherLabel}'s agreement to finalize & reserve Seat S1.`,
+      wasMasked: false,
+    });
+
+    if (this.notifications) {
+      await this.notifications.notifyUser(otherUserId, {
+        type: 'ADMISSION_CONFIRMED',
+        title: `Batch agreement requested: ${targetClassLevel}`,
+        body: `${actorLabel} agreed to create ${targetClassLevel} (${targetSubject}). Open chat to confirm your agreement.`,
+        link: `/messages?enquiryId=${String(enquiry._id)}`,
+      });
+    }
+
+    return { enquiry, finalized: false };
+  }
+
   @Patch(':id/confirm-admission')
   @ApiOperation({ summary: 'Confirm admission (or additional class seat) in chat' })
   async confirmAdmission(
@@ -449,6 +547,23 @@ export class EnquiriesController {
 
     const targetClassLevel = dto?.classLevel?.trim() || enquiry.classLevel;
     const targetSubject = dto?.subject?.trim() || enquiry.subject;
+    enquiry.pendingAgreement = null;
+    return this.finalizeMutualBatchConfirmation(
+      enquiry,
+      userId,
+      req.user!.role,
+      targetClassLevel,
+      targetSubject,
+    );
+  }
+
+  private async finalizeMutualBatchConfirmation(
+    enquiry: EnquiryDocument,
+    userId: string,
+    role: string,
+    targetClassLevel: string,
+    targetSubject: string,
+  ) {
 
     enquiry.admissionStatus = 'CONFIRMED';
     enquiry.status = EnquiryStatus.ACCEPTED;
@@ -601,7 +716,7 @@ export class EnquiriesController {
     await this.messageModel.create({
       enquiryId: String(enquiry._id),
       senderUserId: userId,
-      senderRole: req.user!.role,
+      senderRole: role,
       senderName: 'TutorFinder System',
       body: `Admission confirmed for ${targetClassLevel} (${targetSubject})!${bookedNote} All communication & scheduling must stay on TutorFinder — sharing personal contact details or addresses is prohibited.`,
       wasMasked: false,
