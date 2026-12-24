@@ -123,7 +123,15 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
                     </label>
                     <label>
                       <span>Age</span>
-                      <input type="number" formControlName="age" class="field" min="3" max="22" />
+                      <input
+                        type="number"
+                        formControlName="age"
+                        class="field"
+                        min="3"
+                        max="22"
+                        (input)="onChildAgeChange(i, $event)"
+                        (change)="onChildAgeChange(i, $event)"
+                      />
                     </label>
                   </div>
                   <div class="two-col">
@@ -297,6 +305,25 @@ export class ParentOnboardingComponent {
 
   addChild(): void {
     this.children.push(this.createChildGroup());
+  }
+
+  onChildAgeChange(index: number, event: Event): void {
+    const rawAge = Number((event.target as HTMLInputElement).value);
+    if (!Number.isFinite(rawAge) || rawAge < 3) return;
+    const suggestedClass = this.suggestClassFromAge(rawAge);
+    const group = this.children.at(index);
+    if (group) {
+      group.get('classLevel')?.setValue(suggestedClass);
+    }
+  }
+
+  private suggestClassFromAge(age: number): string {
+    if (age <= 10) return 'Class 1-5';
+    if (age <= 13) return 'Class 6-8';
+    if (age === 14) return 'Class 9';
+    if (age === 15) return 'Class 10';
+    if (age === 16) return 'Class 11';
+    return 'Class 12';
   }
 
   removeChild(index: number): void {
