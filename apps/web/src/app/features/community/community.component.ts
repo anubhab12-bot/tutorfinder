@@ -10,6 +10,7 @@ import {
   CommunityPost,
   CommunityStore,
 } from '../../core/services/community.store';
+import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
 
 @Component({
   selector: 'tf-community',
@@ -68,6 +69,13 @@ import {
               : "Never share a child's full name, phone number, photo, or exact home address in public community pages."
           }}
         </div>
+
+        @if (pendingShareTutor(); as st) {
+          <div class="share-banner">
+            <strong>Sharing Tutor Profile: {{ st.name }}</strong>
+            <span>Open any community below to publish this tutor's profile link directly to the group.</span>
+          </div>
+        }
 
         @if (showCreate()) {
           <form [formGroup]="createForm" (ngSubmit)="createCommunity()" class="card create-card">
@@ -208,6 +216,11 @@ import {
               <button type="button" class="sort-btn" [class.active]="postSort() === 'hot'" (click)="postSort.set('hot')">Hot</button>
               <button type="button" class="sort-btn" [class.active]="postSort() === 'new'" (click)="postSort.set('new')">New</button>
               <button type="button" class="sort-btn" [class.active]="postSort() === 'top'" (click)="postSort.set('top')">Top</button>
+              @if (hashtagFilter()) {
+                <button type="button" class="sort-btn active" (click)="hashtagFilter.set('')">
+                  #{{ hashtagFilter() }} ×
+                </button>
+              }
             </div>
 
             <form [formGroup]="postForm" (ngSubmit)="submitPost()" class="post-form">
@@ -218,12 +231,27 @@ import {
                   <option value="QUESTION">Question</option>
                   <option value="FEEDBACK">Feedback</option>
                 </select>
+                @if (catalog.tutors().length > 0) {
+                  <select class="field post-type-select" (change)="attachTutorToPost($event)">
+                    <option value="">🔗 Share a Tutor Profile...</option>
+                    @for (t of catalog.tutors(); track t.id) {
+                      <option [value]="t.id">{{ t.displayName }} ({{ t.subjects[0] || 'Tutor' }})</option>
+                    }
+                  </select>
+                }
+              </div>
+              <div class="quick-tags">
+                @for (tag of quickTokens; track tag) {
+                  <button type="button" class="token-chip" (click)="insertTokenInPost(tag)">
+                    {{ tag }}
+                  </button>
+                }
               </div>
               <textarea
                 formControlName="body"
                 rows="3"
                 class="field"
-                placeholder="Write a detailed post, question, or discussion note (no personal contact info)..."
+                placeholder="Write a post... Use @everyone or @name to mention, #hashtags to tag, or share a /tutor/<id> link"
               ></textarea>
               <div class="post-form-foot">
                 <button type="submit" class="btn btn-primary" [disabled]="postForm.invalid">
@@ -247,7 +275,25 @@ import {
                       <span class="tag">{{ p.postType }}</span>
                       <span class="muted small">{{ p.createdAt }}</span>
                     </div>
-                    <p class="post-body">{{ p.body }}</p>
+                    <p class="post-body">
+                      @for (tok of tokenizeText(p.body); track $index) {
+                        @if (tok.kind === 'everyone') {
+                          <span class="mention-everyone">{{ tok.text }}</span>
+                        } @else if (tok.kind === 'mention') {
+                          <span class="mention-pill">{{ tok.text }}</span>
+                        } @else if (tok.kind === 'hashtag') {
+                          <button type="button" class="hash-pill" (click)="hashtagFilter.set(tok.value)">
+                            {{ tok.text }}
+                          </button>
+                        } @else if (tok.kind === 'tutorLink') {
+                          <a [routerLink]="['/tutor', tok.value]" class="tutor-link-pill">
+                            👤 View Tutor Profile →
+                          </a>
+                        } @else {
+                          <span>{{ tok.text }}</span>
+                        }
+                      }
+                    </p>
 
                     <div class="action-bar">
                       <button type="button" class="act-btn" (click)="toggleComments(p.id)">
@@ -297,7 +343,23 @@ import {
                       <strong>{{ m.senderName }}</strong>
                       <span class="muted small">{{ m.time }}</span>
                     </div>
-                    <p>{{ m.text }}</p>
+                    <p>
+                      @for (tok of tokenizeText(m.text); track $index) {
+                        @if (tok.kind === 'everyone') {
+                          <span class="mention-everyone">{{ tok.text }}</span>
+                        } @else if (tok.kind === 'mention') {
+                          <span class="mention-pill">{{ tok.text }}</span>
+                        } @else if (tok.kind === 'hashtag') {
+                          <span class="hash-pill">{{ tok.text }}</span>
+                        } @else if (tok.kind === 'tutorLink') {
+                          <a [routerLink]="['/tutor', tok.value]" class="tutor-link-pill">
+                            👤 View Tutor Profile →
+                          </a>
+                        } @else {
+                          <span>{{ tok.text }}</span>
+                        }
+                      }
+                    </p>
                   </div>
                 </article>
               }
@@ -367,8 +429,16 @@ import {
     .space-btn.active { border-color: var(--purple); background: var(--purple-soft); }
     .space-btn.active strong { color: var(--purple); }
     .post-form { display: grid; gap: 10px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
-    .post-form-top { display: flex; align-items: center; }
-    .post-type-select { max-width: 220px; }
+    .post-form-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .post-type-select { max-width: 240px; }
+    .quick-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+    .token-chip { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .token-chip:hover { border-color: var(--purple); color: var(--purple); }
+    .mention-everyone { background: #fef3c7; color: #92400e; font-weight: 800; padding: 1px 6px; border-radius: 6px; }
+    .mention-pill { background: var(--purple-soft); color: var(--purple); font-weight: 700; padding: 1px 6px; border-radius: 6px; }
+    .hash-pill { border: 0; background: #ecfdf5; color: #065f46; font-weight: 700; padding: 1px 7px; border-radius: 6px; cursor: pointer; font-size: inherit; }
+    .tutor-link-pill { display: inline-flex; align-items: center; gap: 4px; background: var(--purple); color: #ffffff; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; margin: 2px 3px; }
+    .share-banner { background: var(--purple-soft); border: 1px solid #c7d2fe; color: var(--purple); padding: 12px 16px; border-radius: 12px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
     .post-form-foot { display: flex; justify-content: flex-end; }
     .posts { display: grid; gap: 12px; }
     .reddit-post { display: grid; grid-template-columns: 44px 1fr; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--bg); }
@@ -414,8 +484,12 @@ export class CommunityComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   readonly chat = inject(CommunityChatService);
   readonly store = inject(CommunityStore);
+  readonly catalog = inject(TutorCatalogService);
 
   readonly TUTOR_ROLE = UserRole.TUTOR;
+  readonly quickTokens = ['@everyone', '#Referral', '#Maths', '#CBSE', '#BatchOpen'];
+  readonly hashtagFilter = signal('');
+  readonly pendingShareTutor = signal<{ id: string; name: string } | null>(null);
   readonly routeCommunityId = signal<string | null>(null);
   readonly audienceTab = signal<'GUARDIAN' | 'TUTOR'>('GUARDIAN');
   readonly activeAudience = computed<'GUARDIAN' | 'TUTOR'>(() => {
@@ -442,6 +516,17 @@ export class CommunityComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.route.queryParamMap.subscribe((qp) => {
+      const shareId = qp.get('shareTutorId');
+      const shareName = qp.get('shareTutorName');
+      if (shareId && shareName) {
+        this.pendingShareTutor.set({ id: shareId, name: shareName });
+        this.postForm.patchValue({
+          postType: 'REFERRAL',
+          body: `@everyone Check out ${shareName}'s verified TutorFinder profile: /tutor/${shareId} #Referral`,
+        });
+      }
+    });
     this.route.paramMap.subscribe((params) => {
       const id = params.get('id');
       this.routeCommunityId.set(id);
@@ -597,7 +682,12 @@ export class CommunityComponent implements OnInit, OnDestroy {
 
   readonly displayedPosts = computed(() => {
     const id = this.routeCommunityId();
-    const base = this.store.posts().filter((p) => p.communityId === id);
+    const tag = this.hashtagFilter().toLowerCase();
+    const base = this.store.posts().filter((p) => {
+      if (p.communityId !== id) return false;
+      if (tag && !p.body.toLowerCase().includes(`#${tag}`)) return false;
+      return true;
+    });
     const sort = this.postSort();
     return [...base].sort((a, b) => {
       if (sort === 'new') return b.createdAt.localeCompare(a.createdAt);
@@ -605,6 +695,50 @@ export class CommunityComponent implements OnInit, OnDestroy {
       return b.score + b.comments.length * 2 - (a.score + a.comments.length * 2);
     });
   });
+
+  insertTokenInPost(token: string): void {
+    const cur = this.postForm.controls.body.value;
+    const spacer = cur && !cur.endsWith(' ') ? ' ' : '';
+    this.postForm.controls.body.setValue(`${cur}${spacer}${token} `);
+  }
+
+  attachTutorToPost(event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const id = select.value;
+    if (!id) return;
+    const tutor = this.catalog.tutors().find((t) => t.id === id);
+    if (tutor) {
+      this.insertTokenInPost(`@everyone Check out ${tutor.displayName}: /tutor/${tutor.id} #Referral`);
+    }
+    select.value = '';
+  }
+
+  tokenizeText(text: string): { kind: 'text' | 'everyone' | 'mention' | 'hashtag' | 'tutorLink'; text: string; value: string }[] {
+    const regex = /((?:https?:\/\/[^\s]+)?\/tutor\/([A-Za-z0-9_-]+)|@[A-Za-z0-9_]+|#[A-Za-z0-9_]+)/g;
+    const out: { kind: 'text' | 'everyone' | 'mention' | 'hashtag' | 'tutorLink'; text: string; value: string }[] = [];
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = regex.exec(text)) !== null) {
+      if (m.index > last) {
+        out.push({ kind: 'text', text: text.slice(last, m.index), value: '' });
+      }
+      const token = m[1];
+      if (m[2]) {
+        out.push({ kind: 'tutorLink', text: token, value: m[2] });
+      } else if (token.toLowerCase() === '@everyone') {
+        out.push({ kind: 'everyone', text: token, value: 'everyone' });
+      } else if (token.startsWith('@')) {
+        out.push({ kind: 'mention', text: token, value: token.slice(1) });
+      } else {
+        out.push({ kind: 'hashtag', text: token, value: token.slice(1) });
+      }
+      last = regex.lastIndex;
+    }
+    if (last < text.length) {
+      out.push({ kind: 'text', text: text.slice(last), value: '' });
+    }
+    return out;
+  }
 
   readonly activeMessages = computed(() =>
     this.store.messages().filter((m) => m.communityId === this.routeCommunityId()),
