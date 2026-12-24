@@ -465,31 +465,10 @@ export class EnquiriesController {
           );
           if (updated) {
             bookedNote = ` Seat S${nextSeat} (${batch.batchName}) has been automatically booked.`;
-            const updatedBatch = updated.batches.find(
-              (b) => b.batchId === batch.batchId,
-            );
-            if (updatedBatch && this.notifications) {
-              const total =
-                updatedBatch.carryoverCount + updatedBatch.newSeatsToAdd;
-              const filled =
-                updatedBatch.carryoverCount +
-                (updatedBatch.bookedSeats?.length ?? 0);
-              if (
-                total > 0 &&
-                filled >= Math.ceil(total * 0.5) &&
-                !updatedBatch.milestone50Notified
-              ) {
-                await this.tutorModel.updateOne(
-                  { _id: enquiry.tutorId, 'batches.batchId': batch.batchId },
-                  { $set: { 'batches.$.milestone50Notified': true } },
-                );
-                await this.notifications.notifyUser(enquiry.tutorUserId, {
-                  type: 'BATCH_50_PERCENT',
-                  title: `50% seats filled in ${batch.batchName}`,
-                  body: `${filled}/${total} seats are now filled/blocked. Open your batch editor to set the tuition start date.`,
-                  link: `/tutor/${enquiry.tutorId}`,
-                });
-              }
+            if (this.notifications) {
+              await this.notifications.syncTutorBatchMilestones(
+                enquiry.tutorUserId,
+              );
             }
             break;
           }

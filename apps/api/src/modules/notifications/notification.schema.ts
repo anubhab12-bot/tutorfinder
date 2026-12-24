@@ -7,6 +7,7 @@ export type NotificationType =
   | 'ADMISSION_CONFIRMED'
   | 'SEAT_BOOKED'
   | 'BATCH_50_PERCENT'
+  | 'BATCH_FULL'
   | 'TUITION_START_ANNOUNCED';
 
 @Schema({ collection: 'notifications', timestamps: true })
