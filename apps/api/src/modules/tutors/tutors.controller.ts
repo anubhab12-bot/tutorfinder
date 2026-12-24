@@ -184,6 +184,59 @@ class ListingStatusDto {
   isPublished!: boolean;
 }
 
+class GenerateTutorBioDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  displayName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  qualification?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  schooling?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(60)
+  yearsExperience?: number;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  subjects?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  classes?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  boards?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  teachingMode?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(400)
+  keyPoints?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  tone?: 'professional' | 'warm' | 'concise';
+}
+
 @ApiTags('Tutors & Discovery')
 @Controller('tutors')
 export class TutorsController {
@@ -331,6 +384,85 @@ export class TutorsController {
 
     results.sort((a, b) => b.rankingScore - a.rankingScore || a.distanceKm - b.distanceKm);
     return { items: results, total: results.length, radiusKm };
+  }
+
+  @Post('generate-bio')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.TUTOR)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Generate a short tutor bio from onboarding points' })
+  async generateBio(@Body() dto: GenerateTutorBioDto) {
+    const subjects = dto.subjects?.length ? dto.subjects.join(', ') : 'core academic subjects';
+    const classes = dto.classes?.length ? dto.classes.join(', ') : 'school students';
+    const boards = dto.boards?.length ? dto.boards.join(', ') : 'CBSE & ICSE';
+    const exp = Number(dto.yearsExperience) || 0;
+    const expText = exp > 0 ? `${exp}+ years of teaching experience` : 'a strong academic foundation';
+    const qualText = dto.qualification ? `${dto.qualification}${dto.schooling ? ` (${dto.schooling})` : ''}` : dto.schooling || 'qualified educator';
+    const modeText =
+      dto.teachingMode === 'HOME_VISIT'
+        ? 'one-on-one home visits'
+        : dto.teachingMode === 'TUTOR_LOCATION'
+          ? 'structured sessions at my teaching location'
+          : 'both home visits and sessions at my teaching location';
+    const highlights = dto.keyPoints?.trim();
+    const tone = dto.tone ?? 'professional';
+
+    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    if (geminiKey) {
+      try {
+        const prompt = `Write a concise, ${tone} tutor profile bio in clean HTML (<p>, <strong>, <ul><li> only, no links/phones/emails, max 90 words) for ${dto.displayName || 'a home tutor'}:
+- Qualification: ${qualText}
+- Experience: ${expText}
+- Subjects: ${subjects}
+- Classes: ${classes}
+- Boards: ${boards}
+- Teaching mode: ${modeText}
+${highlights ? `- Key highlights: ${highlights}` : ''}`;
+
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+            }),
+          },
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            candidates?: { content?: { parts?: { text?: string }[] } }[];
+          };
+          const rawHtml = data.candidates?.[0]?.content?.parts?.[0]?.text
+            ?.replace(/^```html\s*/i, '')
+            .replace(/```$/i, '')
+            .trim();
+          if (rawHtml) {
+            return { html: rawHtml, source: 'gemini' };
+          }
+        }
+      } catch {
+        // Fall through to deterministic template
+      }
+    }
+
+    const intro =
+      tone === 'warm'
+        ? `<p>I am a dedicated home tutor with <strong>${qualText}</strong> and <strong>${expText}</strong>, helping students build confidence in <strong>${subjects}</strong>.</p>`
+        : tone === 'concise'
+          ? `<p><strong>${qualText}</strong> · <strong>${expText}</strong>. Teaching <strong>${subjects}</strong> for ${classes} (${boards}) via ${modeText}.</p>`
+          : `<p>Experienced educator with <strong>${qualText}</strong> and <strong>${expText}</strong>, specializing in <strong>${subjects}</strong> for ${classes} (${boards}).</p>`;
+
+    const bullets = [
+      `<li><strong>Teaching Mode:</strong> Available for ${modeText}.</li>`,
+      `<li><strong>Focus:</strong> Concept clarity, exam readiness, and regular progress feedback for parents.</li>`,
+      ...(highlights ? [`<li><strong>Highlights:</strong> ${highlights}</li>`] : []),
+    ].join('');
+
+    return {
+      html: `${intro}<ul>${bullets}</ul>`,
+      source: 'template',
+    };
   }
 
   @Post('profile')

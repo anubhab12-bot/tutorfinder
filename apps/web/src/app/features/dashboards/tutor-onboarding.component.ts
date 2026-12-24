@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -335,15 +335,66 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
                 <span>Upload ID / qualification document (PDF, JPG, PNG · max 5 MB)</span>
                 <input type="file" class="field" accept=".pdf,.jpg,.jpeg,.png" />
               </label>
-              <label>
-                <span>Short bio (shown on your public profile)</span>
-                <textarea
-                  formControlName="bio"
-                  rows="3"
-                  class="field"
-                  placeholder="Share your teaching style, strengths, and achievements..."
-                ></textarea>
-              </label>
+              <div class="ai-box">
+                <div class="ai-head">
+                  <div>
+                    <span class="ai-badge">AI Bio Assistant</span>
+                    <h3>Write your short description with AI</h3>
+                  </div>
+                  <select
+                    class="field tone-select"
+                    [value]="aiTone()"
+                    (change)="aiTone.set($any($event.target).value)"
+                  >
+                    <option value="professional">Professional tone</option>
+                    <option value="warm">Warm &amp; parent-friendly</option>
+                    <option value="concise">Concise</option>
+                  </select>
+                </div>
+                <label>
+                  <span>Key points to highlight (optional)</span>
+                  <input
+                    type="text"
+                    class="field"
+                    [value]="aiKeyPoints()"
+                    (input)="aiKeyPoints.set($any($event.target).value)"
+                    placeholder="e.g. Concept-first teaching, weekly mock tests, 95%+ board results"
+                  />
+                </label>
+                <div class="ai-actions">
+                  <button
+                    type="button"
+                    class="btn btn-outline"
+                    [disabled]="generatingBio()"
+                    (click)="generateBioWithAi()"
+                  >
+                    {{ generatingBio() ? 'Generating...' : '✨ Generate Description with AI' }}
+                  </button>
+                  <span class="muted small">Uses your qualification, subjects, classes &amp; highlights above.</span>
+                </div>
+              </div>
+
+              <div class="editor-wrap">
+                <div class="editor-head">
+                  <span>Short description (shown on your public profile)</span>
+                  <span class="muted small">{{ bioLength() }} / 1500 chars</span>
+                </div>
+                <div class="editor-toolbar" role="toolbar" aria-label="Text formatting">
+                  <button type="button" class="tool-btn" (click)="execFormat('bold')"><strong>B</strong></button>
+                  <button type="button" class="tool-btn" (click)="execFormat('italic')"><em>I</em></button>
+                  <button type="button" class="tool-btn" (click)="execFormat('insertUnorderedList')">• List</button>
+                  <button type="button" class="tool-btn" (click)="execFormat('removeFormat')">Clear</button>
+                </div>
+                <div
+                  #bioEditor
+                  class="rich-editor"
+                  contenteditable="true"
+                  role="textbox"
+                  aria-multiline="true"
+                  data-placeholder="Share your teaching style, strengths, and achievements — or click Generate Description with AI above..."
+                  (input)="onEditorInput()"
+                ></div>
+              </div>
             }
 
             <div class="actions">
@@ -351,10 +402,10 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
                 <button type="button" class="btn btn-outline" (click)="step.set(step() - 1)">Back</button>
               }
               @if (step() < 4) {
-                <button type="button" class="btn btn-primary" (click)="step.set(step() + 1)">Next step</button>
+                <button type="button" class="btn btn-primary" (click)="nextStep()">Next step</button>
               } @else {
-                <button type="submit" class="btn btn-primary" [disabled]="form.invalid">
-                  Submit for Verification
+                <button type="submit" class="btn btn-primary" [disabled]="form.invalid || saving()">
+                  {{ saving() ? 'Saving...' : 'Submit & Publish Profile' }}
                 </button>
               }
             </div>
@@ -389,6 +440,20 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
     .selected-chip { border: 1px solid #d9d5ff; background: var(--purple-soft); color: var(--purple); border-radius: 20px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .loc-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .notice { background: var(--purple-soft); border: 1px solid #d9d5ff; color: #3c349e; padding: 12px; border-radius: 12px; font-size: 12px; }
+    .ai-box { border: 1px solid #d9d5ff; background: var(--purple-soft); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+    .ai-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ai-head h3 { font-size: 15px; margin: 4px 0 0; }
+    .ai-badge { display: inline-block; background: var(--purple); color: var(--white); font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .tone-select { width: auto; min-width: 170px; }
+    .ai-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .editor-wrap { display: grid; gap: 6px; }
+    .editor-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; }
+    .editor-toolbar { display: flex; gap: 6px; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; }
+    .tool-btn { border: 1px solid var(--line); background: var(--white); border-radius: 7px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+    .tool-btn:hover { border-color: var(--purple); color: var(--purple); }
+    .rich-editor { min-height: 130px; border: 1px solid var(--line); border-radius: 0 0 10px 10px; padding: 12px; background: var(--white); color: var(--ink); font-size: 14px; line-height: 1.55; outline: none; }
+    .rich-editor:focus { border-color: var(--purple); }
+    .rich-editor:empty::before { content: attr(data-placeholder); color: var(--muted); }
     .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
     .small { font-size: 12px; }
     .muted { color: var(--muted); }
@@ -420,9 +485,14 @@ export class TutorOnboardingComponent {
   ];
   readonly detectedCity = signal('');
 
+  @ViewChild('bioEditor') bioEditorRef?: ElementRef<HTMLDivElement>;
+
   readonly step = signal(1);
   readonly submitted = signal(false);
   readonly saving = signal(false);
+  readonly generatingBio = signal(false);
+  readonly aiKeyPoints = signal('');
+  readonly aiTone = signal<'professional' | 'warm' | 'concise'>('professional');
   readonly errorMessage = signal('');
   readonly photoPreview = signal<string | null>(null);
   readonly photoError = signal('');
@@ -458,6 +528,66 @@ export class TutorOnboardingComponent {
     radiusKm: [5],
     bio: [''],
   });
+
+  nextStep(): void {
+    const next = this.step() + 1;
+    this.step.set(next);
+    if (next === 4) {
+      setTimeout(() => {
+        if (this.bioEditorRef && this.form.controls.bio.value) {
+          this.bioEditorRef.nativeElement.innerHTML = this.form.controls.bio.value;
+        }
+      });
+    }
+  }
+
+  bioLength(): number {
+    return (this.form.controls.bio.value ?? '').replace(/<[^>]*>/g, '').length;
+  }
+
+  onEditorInput(): void {
+    const html = this.bioEditorRef?.nativeElement.innerHTML ?? '';
+    this.form.controls.bio.setValue(html.slice(0, 1500));
+  }
+
+  execFormat(command: 'bold' | 'italic' | 'insertUnorderedList' | 'removeFormat'): void {
+    if (!this.bioEditorRef) return;
+    this.bioEditorRef.nativeElement.focus();
+    document.execCommand(command, false);
+    this.onEditorInput();
+  }
+
+  generateBioWithAi(): void {
+    if (this.generatingBio()) return;
+    const v = this.form.getRawValue();
+    this.generatingBio.set(true);
+    this.api
+      .post<{ html: string }>('/tutors/generate-bio', {
+        displayName: v.displayName.trim() || undefined,
+        qualification: v.qualification || undefined,
+        schooling: v.schooling.trim() || undefined,
+        yearsExperience: Number(v.yearsExperience) || 0,
+        subjects: this.selectedList('subjects'),
+        classes: this.selectedList('classes'),
+        boards: this.selectedList('boards'),
+        teachingMode: v.teachingMode,
+        keyPoints: this.aiKeyPoints().trim() || undefined,
+        tone: this.aiTone(),
+      })
+      .subscribe({
+        next: (res) => {
+          this.generatingBio.set(false);
+          const html = (res.html ?? '').slice(0, 1500);
+          this.form.controls.bio.setValue(html);
+          if (this.bioEditorRef) {
+            this.bioEditorRef.nativeElement.innerHTML = html;
+          }
+        },
+        error: () => {
+          this.generatingBio.set(false);
+        },
+      });
+  }
 
   selectedList(control: 'subjects' | 'classes' | 'boards'): string[] {
     return this.form.controls[control].value
