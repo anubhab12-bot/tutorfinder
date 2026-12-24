@@ -118,7 +118,7 @@ interface PublicTutorApiResponse {
 
             <article class="card section-card">
               <h2>About</h2>
-              <p class="body-copy">{{ t.bio }}</p>
+              <div class="body-copy" [innerHTML]="t.bio"></div>
             </article>
 
             <div class="detail-cards">
