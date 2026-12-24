@@ -11,10 +11,11 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { CommunityCategory } from '@tutorfinder/contracts';
+import { CommunityCategory, UserRole } from '@tutorfinder/contracts';
 import {
   IsBoolean,
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   MaxLength,
@@ -54,6 +55,10 @@ class CreateCommunityDto {
   @IsString()
   @MaxLength(600)
   description?: string;
+
+  @IsOptional()
+  @IsIn(['GUARDIAN', 'TUTOR'])
+  audience?: 'GUARDIAN' | 'TUTOR';
 
   @IsOptional()
   @IsBoolean()
@@ -109,10 +114,18 @@ export class CommunityController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'List guardian communities with optional category filter' })
-  async list(@Query('category') category?: CommunityCategory) {
+  @ApiOperation({ summary: 'List communities with optional category and audience filter' })
+  async list(
+    @Query('category') category?: CommunityCategory,
+    @Query('audience') audience?: 'GUARDIAN' | 'TUTOR',
+  ) {
     const filter: Record<string, unknown> = { isPublic: true };
     if (category) filter.category = category;
+    if (audience === 'TUTOR') {
+      filter.audience = 'TUTOR';
+    } else if (audience === 'GUARDIAN') {
+      filter.$or = [{ audience: 'GUARDIAN' }, { audience: { $exists: false } }];
+    }
     const docs = await this.communityModel
       .find(filter)
       .sort({ createdAt: -1 })
@@ -122,6 +135,7 @@ export class CommunityController {
       id: String(d._id),
       name: d.name,
       category: d.category,
+      audience: d.audience ?? 'GUARDIAN',
       schoolName: d.schoolName,
       locality: d.locality,
       description: d.description,
@@ -133,14 +147,18 @@ export class CommunityController {
   @Post()
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Create a guardian community group' })
+  @ApiOperation({ summary: 'Create a guardian or tutor community group' })
   async create(
     @Req() req: AuthenticatedRequest,
     @Body() dto: CreateCommunityDto,
   ) {
+    const audience =
+      dto.audience ??
+      (req.user?.role === UserRole.TUTOR ? 'TUTOR' : 'GUARDIAN');
     return this.communityModel.create({
       name: dto.name.trim(),
       category: dto.category,
+      audience,
       schoolName: dto.schoolName?.trim() ?? '',
       locality: dto.locality?.trim() ?? '',
       description: dto.description?.trim() ?? '',
