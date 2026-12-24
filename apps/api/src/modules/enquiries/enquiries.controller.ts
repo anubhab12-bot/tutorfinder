@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -7,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -83,6 +85,11 @@ class SendEnquiryMessageDto {
   @IsString()
   @MaxLength(40)
   stickerId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  gifUrl?: string;
 }
 
 @ApiTags('Enquiries')
@@ -212,6 +219,58 @@ export class EnquiriesController {
     return this.enquiryModel.find(filter).sort({ updatedAt: -1, createdAt: -1 }).limit(100);
   }
 
+  @Get('gifs')
+  @ApiOperation({ summary: 'Search GIFs for admission chat (uses GIPHY_API_KEY if configured)' })
+  async searchGifs(@Query('q') q?: string) {
+    const query = (q ?? '').trim();
+    const giphyKey = process.env.GIPHY_API_KEY?.trim();
+    if (giphyKey) {
+      try {
+        const endpoint = query
+          ? `https://api.giphy.com/v1/gifs/search?api_key=${encodeURIComponent(giphyKey)}&q=${encodeURIComponent(query)}&limit=16&rating=g`
+          : `https://api.giphy.com/v1/gifs/trending?api_key=${encodeURIComponent(giphyKey)}&limit=16&rating=g`;
+        const res = await fetch(endpoint);
+        if (res.ok) {
+          const data = (await res.json()) as {
+            data?: {
+              id: string;
+              title: string;
+              images?: { fixed_height_small?: { url?: string } };
+            }[];
+          };
+          const items = (data.data ?? [])
+            .map((g) => ({
+              id: g.id,
+              title: g.title || 'GIF',
+              url: g.images?.fixed_height_small?.url ?? '',
+            }))
+            .filter((g) => g.url.startsWith('https://'));
+          if (items.length > 0) {
+            return { items, source: 'giphy' };
+          }
+        }
+      } catch {
+        // Fall back to curated GIFs
+      }
+    }
+
+    const curated = [
+      { id: 'gif-hi', title: 'Hello wave', url: 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExN3Q3YmN5dG5yNmlwZWU3M3N6NWNxNWZ0cTNvYzFqdWZxMWJvbiZlcD12MV9naWZzX3NlYXJjaCZjdD1n/3o7abB06u9bNzA8lu8/giphy.gif' },
+      { id: 'gif-thumbs', title: 'Thumbs up', url: 'https://media.giphy.com/media/111ebonMs90YLu/giphy.gif' },
+      { id: 'gif-yes', title: 'Yes great', url: 'https://media.giphy.com/media/3ohzdIuqJoo8QdKlnW/giphy.gif' },
+      { id: 'gif-clap', title: 'Applause bravo', url: 'https://media.giphy.com/media/l3q2XhfQ8oCkm1Ts4/giphy.gif' },
+      { id: 'gif-study', title: 'Studying books', url: 'https://media.giphy.com/media/3o7btPCcdNniyf0ArS/giphy.gif' },
+      { id: 'gif-thanks', title: 'Thank you', url: 'https://media.giphy.com/media/3oEdva9BUHPIs2SkGk/giphy.gif' },
+      { id: 'gif-ok', title: 'Okay cool', url: 'https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif' },
+      { id: 'gif-party', title: 'Celebrate confirmed', url: 'https://media.giphy.com/media/26u4cqiYI30juCOGY/giphy.gif' },
+    ];
+
+    const filtered = query
+      ? curated.filter((g) => g.title.toLowerCase().includes(query.toLowerCase()))
+      : curated;
+    return { items: filtered.length ? filtered : curated, source: 'curated' };
+  }
+
   @Get(':id/messages')
   @ApiOperation({ summary: 'Get enquiry admission chat messages (parent & tutor only)' })
   async getMessages(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
@@ -255,13 +314,24 @@ export class EnquiriesController {
     const isConfirmed = enquiry.admissionStatus === 'CONFIRMED';
     const rawBody = (dto.body ?? '').trim();
     const stickerId = dto.stickerId?.trim() || null;
-    if (!rawBody && !stickerId) {
-      throw new NotFoundException('Message body or sticker is required.');
+    const gifUrl = dto.gifUrl?.trim() || null;
+
+    if (
+      gifUrl &&
+      !/^https:\/\/(media\d*\.giphy\.com|media\.tenor\.com)\/.+\.(gif|webp)(\?.*)?$/i.test(
+        gifUrl,
+      )
+    ) {
+      throw new BadRequestException('Only verified Giphy or Tenor GIF URLs are allowed.');
+    }
+
+    if (!rawBody && !stickerId && !gifUrl) {
+      throw new NotFoundException('Message body, sticker, or GIF is required.');
     }
 
     const masked = rawBody
       ? maskContactInfo(rawBody, isConfirmed)
-      : { text: stickerId ?? '', wasMasked: false };
+      : { text: stickerId ?? 'GIF', wasMasked: false };
 
     const message = await this.messageModel.create({
       enquiryId: String(enquiry._id),
@@ -270,6 +340,7 @@ export class EnquiriesController {
       senderName: sender?.fullName ?? (isTutor ? enquiry.tutorName : enquiry.parentName),
       body: masked.text,
       stickerId,
+      gifUrl,
       wasMasked: masked.wasMasked,
     });
 
