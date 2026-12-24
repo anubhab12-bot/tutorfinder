@@ -160,9 +160,13 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
     }
     .hero-grid {
       display: grid;
-      grid-template-columns: 1fr 1.05fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
       align-items: center;
       gap: 40px;
+    }
+    .hero-grid > * {
+      min-width: 0;
+      max-width: 100%;
     }
     .eyebrow {
       display: inline-block;
@@ -197,10 +201,12 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
       box-shadow: var(--shadow);
       display: flex;
       gap: 10px;
+      width: 100%;
       max-width: 560px;
     }
     .searchfield {
       flex: 1;
+      min-width: 0;
       padding: 6px 10px;
       border-right: 1px solid var(--line);
       display: flex;
@@ -218,6 +224,7 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
       color: var(--ink);
       font-weight: 600;
       outline: none;
+      width: 100%;
     }
     .loc-row {
       margin-top: 14px;
@@ -309,13 +316,15 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
     .price { font: 800 18px 'Plus Jakarta Sans', sans-serif; }
     .muted { color: var(--muted); }
     @media (max-width: 900px) {
-      .hero-grid, .cards { grid-template-columns: 1fr; }
+      .hero-grid, .cards { grid-template-columns: minmax(0, 1fr); gap: 24px; }
       .searchbox { flex-direction: column; }
       .searchfield { border-right: 0; border-bottom: 1px solid var(--line); }
     }
     @media (max-width: 600px) {
       .hero { padding: 28px 0 28px; }
       .searchbox { padding: 12px; }
+      .hero-art { padding: 14px; }
+      .map-head { flex-wrap: wrap; gap: 8px; }
     }
   `,
 })
