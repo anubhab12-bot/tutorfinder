@@ -73,6 +73,27 @@ export class BatchAnnouncementEntry {
 }
 
 @Schema({ _id: false })
+export class CarryoverResponseEntry {
+  @Prop({ required: true })
+  parentUserId!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 120 })
+  studentName!: string;
+
+  @Prop({ required: true, enum: ['YES', 'NO'] })
+  decision!: 'YES' | 'NO';
+
+  @Prop({ required: true, default: Date.now })
+  respondedAt!: Date;
+
+  @Prop({ default: '' })
+  targetBatchName?: string;
+
+  @Prop({ default: null })
+  assignedSeatNumber?: number | null;
+}
+
+@Schema({ _id: false })
 export class TutorBatchEntry {
   @Prop({ required: true })
   batchId!: string;
@@ -115,6 +136,15 @@ export class TutorBatchEntry {
 
   @Prop({ type: [String], default: [] })
   waitlistUserIds?: string[];
+
+  @Prop({ default: '' })
+  carryoverAskDate?: string; // YYYY-MM-DD decided by tutor to ask guardians
+
+  @Prop({ default: false })
+  carryoverPromptSent?: boolean;
+
+  @Prop({ type: [CarryoverResponseEntry], default: [] })
+  carryoverResponses?: CarryoverResponseEntry[];
 }
 
 @Schema({ collection: 'tutor_profiles', timestamps: true })
