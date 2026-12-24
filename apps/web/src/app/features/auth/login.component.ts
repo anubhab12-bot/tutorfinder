@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ChildRequirement, UserRole } from '@tutorfinder/contracts';
 import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
@@ -164,6 +164,7 @@ export class LoginComponent {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthStore);
   private readonly firebasePhone = inject(FirebasePhoneAuthService);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly UserRole = UserRole;
 
@@ -189,6 +190,19 @@ export class LoginComponent {
     const digits = input.value.replace(/\D/g, '').slice(0, 10);
     input.value = digits;
     this.otpForm.controls.phone.setValue(digits, { emitEvent: false });
+  }
+
+  constructor() {
+    this.route.queryParamMap.subscribe((params) => {
+      if (params.get('mode') === 'mobile') {
+        this.mode.set('mobile');
+      }
+      const r = params.get('role');
+      if (r === UserRole.TUTOR || r === UserRole.PARENT) {
+        this.otpForm.controls.role.setValue(r);
+        this.emailForm.controls.role.setValue(r);
+      }
+    });
   }
 
   signInWithGoogle(): void {

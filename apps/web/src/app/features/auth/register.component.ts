@@ -43,7 +43,13 @@ interface AuthResponse {
           <button type="button" class="btn btn-outline" (click)="googleSignup()">
             Continue with Google
           </button>
-          <a routerLink="/login" class="btn btn-outline">Sign up with Mobile OTP</a>
+          <a
+            routerLink="/login"
+            [queryParams]="{ mode: 'mobile', role: form.controls.role.value }"
+            class="btn btn-outline"
+          >
+            Sign up with Mobile OTP
+          </a>
         </div>
 
         <form [formGroup]="form" (ngSubmit)="submit()">
