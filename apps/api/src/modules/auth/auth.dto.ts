@@ -13,6 +13,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -67,16 +68,25 @@ export class RegisterDto {
   fullName!: string;
 
   @IsEmail()
+  @Matches(/^[a-zA-Z0-9._%+-]+@gmail\.com$/i, {
+    message: 'Email must be a valid @gmail.com address.',
+  })
   email!: string;
 
   @IsOptional()
   @IsString()
-  @MaxLength(20)
+  @Matches(/^\+91\d{10}$/, {
+    message: 'Mobile number must be 10 digits with +91 prefix.',
+  })
   phone?: string;
 
   @IsString()
   @MinLength(8)
   @MaxLength(128)
+  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/, {
+    message:
+      'Password must be at least 8 characters and include uppercase, lowercase, and a number.',
+  })
   password!: string;
 
   @IsEnum([UserRole.PARENT, UserRole.TUTOR])
