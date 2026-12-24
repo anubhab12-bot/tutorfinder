@@ -308,6 +308,10 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
       .searchbox { flex-direction: column; }
       .searchfield { border-right: 0; border-bottom: 1px solid var(--line); }
     }
+    @media (max-width: 600px) {
+      .hero { padding: 28px 0 28px; }
+      .searchbox { padding: 12px; }
+    }
   `,
 })
 export class HomeComponent implements OnInit {
