@@ -69,4 +69,29 @@ describe('admission-intent.util', () => {
     const result = analyzeAdmissionIntent(messages, enquiry);
     expect(result.hasNewClassIntent).toBe(false);
   });
+
+  it('detects positive agreement in chat for pending or newly discussed class', () => {
+    const enquiry = {
+      classLevel: 'Class 11',
+      subject: 'Computer Science',
+      admissionStatus: 'CONFIRMED',
+    };
+    const messages = [
+      {
+        senderRole: 'PARENT',
+        senderName: 'Parent',
+        body: 'Can we join Class 12 Computer Science?',
+      },
+      {
+        senderRole: 'TUTOR',
+        senderName: 'Tutor',
+        body: 'Yes ok confirm',
+      },
+    ];
+
+    const result = analyzeAdmissionIntent(messages, enquiry, ['Computer Science']);
+    expect(result.hasPositiveAgreement).toBe(true);
+    expect(result.agreementTargetClass).toBe('Class 12');
+    expect(result.agreementTargetSubject).toBe('Computer Science');
+  });
 });
