@@ -110,7 +110,22 @@ interface AuthResponse {
             </label>
             <label>
               <span>Password</span>
-              <input type="password" formControlName="password" class="field" placeholder="Min 8 chars, A-z & 0-9" />
+              <div class="pwd-wrap">
+                <input
+                  [type]="showPassword() ? 'text' : 'password'"
+                  formControlName="password"
+                  class="field pwd-input"
+                  placeholder="Min 8 chars, A-z & 0-9"
+                />
+                <button
+                  type="button"
+                  class="eye-btn"
+                  [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+                  (click)="showPassword.set(!showPassword())"
+                >
+                  {{ showPassword() ? 'Hide' : 'Show' }}
+                </button>
+              </div>
               @if (form.controls.password.touched && form.controls.password.invalid) {
                 <span class="field-err">
                   Use at least 8 characters with 1 uppercase, 1 lowercase, and 1 number.
@@ -156,6 +171,9 @@ interface AuthResponse {
     .phone-wrap { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--white); overflow: hidden; }
     .prefix { padding: 10px 12px; background: var(--bg); border-right: 1px solid var(--line); font-weight: 700; font-size: 13px; color: var(--ink); }
     .phone-input { border: 0; border-radius: 0; }
+    .pwd-wrap { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--white); overflow: hidden; }
+    .pwd-input { border: 0; border-radius: 0; flex: 1; }
+    .eye-btn { border: 0; background: transparent; padding: 0 12px; font-size: 12px; font-weight: 700; color: var(--purple); cursor: pointer; }
     .field-err { color: var(--danger); font-size: 11px; font-weight: 600; }
     .full { width: 100%; margin-top: 4px; }
     .footer-note { text-align: center; margin: 0; }
@@ -174,6 +192,7 @@ export class RegisterComponent {
 
   readonly tutorOnly = signal(false);
   readonly saving = signal(false);
+  readonly showPassword = signal(false);
   readonly errorMessage = signal('');
 
   readonly form = this.fb.nonNullable.group({

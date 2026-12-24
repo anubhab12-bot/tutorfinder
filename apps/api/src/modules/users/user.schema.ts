@@ -42,6 +42,12 @@ export class UserEntity {
 
   @Prop({ type: String, default: null, select: false })
   refreshTokenHash!: string | null;
+
+  @Prop({ type: String, default: null, select: false })
+  resetTokenHash?: string | null;
+
+  @Prop({ type: Date, default: null, select: false })
+  resetTokenExpiresAt?: Date | null;
 }
 
 export type UserDocument = UserEntity & Document;
