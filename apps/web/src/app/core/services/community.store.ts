@@ -29,6 +29,8 @@ export interface CommunityPost {
   createdAt: string;
   score: number;
   userVote: -1 | 0 | 1;
+  reactions?: Record<string, number>;
+  userReactions?: string[];
   comments: PostComment[];
   flagged: boolean;
 }
@@ -267,6 +269,31 @@ export class CommunityStore {
   flagPost(postId: string): void {
     this.posts.update((list) => {
       const next = list.map((p) => (p.id === postId ? { ...p, flagged: true } : p));
+      this.save('tf_community_posts', next);
+      return next;
+    });
+  }
+
+  toggleReaction(postId: string, emoji: string): void {
+    this.posts.update((list) => {
+      const next = list.map((p) => {
+        if (p.id !== postId) return p;
+        const reactions = { ...(p.reactions ?? {}) };
+        const userSet = new Set(p.userReactions ?? []);
+        if (userSet.has(emoji)) {
+          userSet.delete(emoji);
+          reactions[emoji] = Math.max(0, (reactions[emoji] ?? 1) - 1);
+          if (reactions[emoji] === 0) delete reactions[emoji];
+        } else {
+          userSet.add(emoji);
+          reactions[emoji] = (reactions[emoji] ?? 0) + 1;
+        }
+        return {
+          ...p,
+          reactions,
+          userReactions: Array.from(userSet),
+        };
+      });
       this.save('tf_community_posts', next);
       return next;
     });
