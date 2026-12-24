@@ -79,21 +79,46 @@ interface AuthResponse {
             <label>
               <span>Full name</span>
               <input formControlName="fullName" class="field" placeholder="Parent / Tutor name" />
+              @if (form.controls.fullName.touched && form.controls.fullName.invalid) {
+                <span class="field-err">Enter your full name (min 2 characters).</span>
+              }
             </label>
             <label>
-              <span>Mobile number</span>
-              <input formControlName="phone" class="field" placeholder="+91 98765 43210" />
+              <span>Mobile number (10 digits)</span>
+              <div class="phone-wrap">
+                <span class="prefix">+91</span>
+                <input
+                  type="tel"
+                  formControlName="phone"
+                  maxlength="10"
+                  inputmode="numeric"
+                  class="field phone-input"
+                  placeholder="9876543210"
+                  (input)="sanitizePhone($event)"
+                />
+              </div>
+              @if (form.controls.phone.touched && form.controls.phone.invalid) {
+                <span class="field-err">Enter a valid 10-digit mobile number (no more than 10 digits).</span>
+              }
             </label>
           </div>
 
           <div class="two-col">
             <label>
-              <span>Email</span>
-              <input type="email" formControlName="email" class="field" placeholder="you@example.com" />
+              <span>Gmail address</span>
+              <input type="email" formControlName="email" class="field" placeholder="you@gmail.com" />
+              @if (form.controls.email.touched && form.controls.email.invalid) {
+                <span class="field-err">Email must end with &#64;gmail.com.</span>
+              }
             </label>
             <label>
-              <span>Password (min 8 chars)</span>
-              <input type="password" formControlName="password" class="field" placeholder="••••••••" />
+              <span>Password</span>
+              <input type="password" formControlName="password" class="field" placeholder="Min 8 chars, A-z & 0-9" />
+              @if (form.controls.password.touched && form.controls.password.invalid) {
+                <span class="field-err">
+                  Use at least 8 characters with 1 uppercase, 1 lowercase, and 1 number.
+                </span>
+              }
             </label>
           </div>
 
@@ -131,6 +156,10 @@ interface AuthResponse {
     .role-card.selected { border-color: var(--purple); background: var(--purple-soft); color: var(--purple); }
     label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; }
     .field { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--white); color: var(--ink); }
+    .phone-wrap { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--white); overflow: hidden; }
+    .prefix { padding: 10px 12px; background: var(--bg); border-right: 1px solid var(--line); font-weight: 700; font-size: 13px; color: var(--ink); }
+    .phone-input { border: 0; border-radius: 0; }
+    .field-err { color: var(--danger); font-size: 11px; font-weight: 600; }
     .full { width: 100%; margin-top: 4px; }
     .footer-note { text-align: center; margin: 0; }
     .link { color: var(--purple); font-weight: 700; }
@@ -152,12 +181,26 @@ export class RegisterComponent {
 
   readonly form = this.fb.nonNullable.group({
     fullName: ['', [Validators.required, Validators.minLength(2)]],
-    phone: [''],
-    email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(8)]],
+    phone: ['', [Validators.required, Validators.pattern(/^\d{10}$/)]],
+    email: ['', [Validators.required, Validators.pattern(/^[a-zA-Z0-9._%+-]+@gmail\.com$/i)]],
+    password: [
+      '',
+      [
+        Validators.required,
+        Validators.minLength(8),
+        Validators.pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/),
+      ],
+    ],
     pincode: ['', [Validators.pattern(/^\d{6}$/)]],
     role: [UserRole.PARENT, Validators.required],
   });
+
+  sanitizePhone(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const digits = input.value.replace(/\D/g, '').slice(0, 10);
+    input.value = digits;
+    this.form.controls.phone.setValue(digits, { emitEvent: false });
+  }
 
   constructor() {
     this.route.queryParamMap.subscribe((params) => {
@@ -203,12 +246,14 @@ export class RegisterComponent {
     this.saving.set(true);
     this.errorMessage.set('');
 
+    const fullPhone = `+91${raw.phone}`;
+
     this.api
       .post<AuthResponse>('/auth/register', {
         fullName: raw.fullName.trim(),
         email: raw.email.trim(),
         password: raw.password,
-        phone: raw.phone?.trim() || undefined,
+        phone: fullPhone,
         role: raw.role,
       })
       .subscribe({
@@ -219,7 +264,7 @@ export class RegisterComponent {
               id: res.user.id,
               fullName: res.user.fullName,
               email: res.user.email ?? raw.email,
-              phone: res.user.phone ?? (raw.phone || undefined),
+              phone: res.user.phone ?? fullPhone,
               pincode: raw.pincode || undefined,
               role: res.user.role,
               authProvider: res.user.authProvider ?? 'LOCAL',
