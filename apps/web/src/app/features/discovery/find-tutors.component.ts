@@ -37,6 +37,15 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
           <button type="button" class="btn btn-outline" (click)="useMyLocation()">
             {{ locationEnabled() ? 'Location active' : 'Use my location' }}
           </button>
+          <button
+            type="button"
+            class="btn filter-toggle-btn"
+            [class.btn-primary]="filtersOpen()"
+            [class.btn-outline]="!filtersOpen()"
+            (click)="filtersOpen.set(!filtersOpen())"
+          >
+            Filters{{ activeFilterCount() ? ' (' + activeFilterCount() + ')' : '' }}
+          </button>
           <div class="mobile-toggle">
             <button
               type="button"
@@ -71,6 +80,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
         </div>
       }
 
+      <div class="filter-drawer" [class.open]="filtersOpen()">
       <div class="filters card">
         <label>
           <span>Subject</span>
@@ -140,6 +150,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
             (unchecked = co-ed batches allowed)
           </span>
         </label>
+      </div>
       </div>
 
       <div class="split-layout">
@@ -264,6 +275,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .map-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .map-sub { margin: 2px 0 0; font-size: 12px; }
     .mobile-toggle { display: none; gap: 8px; }
+    .filter-toggle-btn { display: none; }
     .muted { color: var(--muted); }
     @media (max-width: 960px) {
       .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -272,11 +284,16 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
       .hidden-mobile { display: none; }
       .map-col { position: static; }
     }
+    @media (max-width: 768px) {
+      .filter-toggle-btn { display: inline-flex; }
+      .filter-drawer { display: none; margin-bottom: 16px; }
+      .filter-drawer.open { display: block; }
+    }
     @media (max-width: 540px) {
-      .page { padding: 20px 0 40px; }
-      .page-head { gap: 14px; margin-bottom: 18px; }
+      .page { padding: 18px 0 40px; }
+      .page-head { gap: 12px; margin-bottom: 16px; }
       .page-head h1 { font-size: 24px; }
-      .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px; }
+      .filters { grid-template-columns: 1fr; gap: 12px; padding: 16px; }
       .list-col { gap: 18px; }
       .row-foot { padding-top: 14px; gap: 12px; }
     }
@@ -306,6 +323,18 @@ export class FindTutorsComponent implements OnInit {
   );
   readonly selectedId = signal<string | null>(null);
   readonly mobileView = signal<'list' | 'map'>('list');
+  readonly filtersOpen = signal(false);
+  readonly activeFilterCount = computed(() => {
+    let n = 0;
+    if (this.subject()) n++;
+    if (this.classLevel()) n++;
+    if (this.batchSize()) n++;
+    if (this.priceBand()) n++;
+    if (this.distanceBand()) n++;
+    if (this.arrangement()) n++;
+    if (this.sameGenderOnly()) n++;
+    return n;
+  });
   readonly locationEnabled = signal(!!this.auth.user()?.locationConsentGranted);
   readonly userLocationLabel = signal(
     this.auth.user()?.locality ||
