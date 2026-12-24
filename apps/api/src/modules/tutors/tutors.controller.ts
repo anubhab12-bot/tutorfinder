@@ -46,6 +46,7 @@ import {
   fuzzCoordinate,
   haversineDistanceKm,
 } from '../discovery/ranking.util';
+import { buildDescriptiveTutorBio } from './bio-generator.util';
 import { TutorProfileDocument, TutorProfileEntity } from './tutor.schema';
 
 class UpsertTutorProfileDto {
@@ -446,21 +447,8 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       }
     }
 
-    const intro =
-      tone === 'warm'
-        ? `<p>I am a dedicated home tutor with <strong>${qualText}</strong> and <strong>${expText}</strong>, helping students build confidence in <strong>${subjects}</strong>.</p>`
-        : tone === 'concise'
-          ? `<p><strong>${qualText}</strong> · <strong>${expText}</strong>. Teaching <strong>${subjects}</strong> for ${classes} (${boards}) via ${modeText}.</p>`
-          : `<p>Experienced educator with <strong>${qualText}</strong> and <strong>${expText}</strong>, specializing in <strong>${subjects}</strong> for ${classes} (${boards}).</p>`;
-
-    const bullets = [
-      `<li><strong>Teaching Mode:</strong> Available for ${modeText}.</li>`,
-      `<li><strong>Focus:</strong> Concept clarity, exam readiness, and regular progress feedback for parents.</li>`,
-      ...(highlights ? [`<li><strong>Highlights:</strong> ${highlights}</li>`] : []),
-    ].join('');
-
     return {
-      html: `${intro}<ul>${bullets}</ul>`,
+      html: buildDescriptiveTutorBio(dto),
       source: 'template',
     };
   }
