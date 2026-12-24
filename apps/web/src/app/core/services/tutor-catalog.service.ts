@@ -5,6 +5,7 @@ import { ApiService } from './api.service';
 interface NearbyTutorApiItem {
   id: string;
   displayName: string;
+  profilePhotoUrl?: string;
   bio: string;
   qualifications: string[];
   yearsExperience: number;
@@ -35,6 +36,7 @@ interface NearbyTutorsApiResponse {
 export interface TutorCard {
   id: string;
   initials: string;
+  profilePhotoUrl?: string;
   displayName: string;
   bio: string;
   qualifications: string[];
@@ -305,6 +307,7 @@ export class TutorCatalogService {
             return {
               id: item.id,
               initials: initials || 'TF',
+              profilePhotoUrl: item.profilePhotoUrl || undefined,
               displayName: item.displayName,
               bio: item.bio,
               qualifications: item.qualifications ?? [],

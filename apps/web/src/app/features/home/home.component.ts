@@ -85,7 +85,11 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
         @for (t of catalog.tutors().slice(0, 3); track t.id) {
           <article class="card tutor-card">
             <div class="person">
-              <div class="avatar">{{ t.initials }}</div>
+              @if (t.profilePhotoUrl) {
+                <img [src]="t.profilePhotoUrl" [alt]="t.displayName" class="avatar avatar-img" />
+              } @else {
+                <div class="avatar">{{ t.initials }}</div>
+              }
               <div>
                 <h3>{{ t.displayName }}</h3>
                 <span class="muted">{{ t.distanceKm }} km away</span>
@@ -199,6 +203,10 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
     .map-hint {
       margin: 8px 0 0;
       font-size: 11px;
+    }
+    .avatar-img {
+      object-fit: cover;
+      border: 1px solid var(--line);
     }
     .avatar {
       width: 44px;

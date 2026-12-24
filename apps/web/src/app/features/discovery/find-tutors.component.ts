@@ -149,7 +149,11 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
                 (click)="selectedId.set(t.id)"
               >
                 <div class="row-top">
-                  <div class="avatar">{{ t.initials }}</div>
+                  @if (t.profilePhotoUrl) {
+                    <img [src]="t.profilePhotoUrl" [alt]="t.displayName" class="avatar avatar-img" />
+                  } @else {
+                    <div class="avatar">{{ t.initials }}</div>
+                  }
                   <div class="meta">
                     <h3>{{ t.displayName }}</h3>
                     <span class="muted">
@@ -232,6 +236,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .row-top { display: flex; align-items: center; gap: 12px; }
     .meta h3 { font-size: 17px; }
     .avatar { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--purple-soft); color: var(--purple); font-weight: 800; flex-shrink: 0; }
+    .avatar-img { object-fit: cover; border: 1px solid var(--line); }
     .fav-btn { margin-left: auto; border: 1px solid var(--line); background: var(--white); border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
     .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
     .pill { background: var(--green-soft); color: var(--green); font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 30px; }
