@@ -52,6 +52,8 @@ interface PublicTutorApiResponse {
   ratingAverage: number | null;
   ratingCount: number;
   isAcceptingStudents?: boolean;
+  contactPhone?: string;
+  contactPhoneUnlocked?: boolean;
 }
 
 interface TutorMetricsApiResponse {
@@ -125,7 +127,27 @@ interface TutorMetricsApiResponse {
                       Nearby area · Personal details hidden for peer tutors
                     </p>
                   }
+                  @if (!isPeerTutorView()) {
+                    <div class="contact-release-row">
+                      @if (t.contactPhoneUnlocked && t.contactPhone) {
+                        <a [href]="'tel:' + t.contactPhone" class="phone-badge unlocked">
+                          📞 {{ t.contactPhone }} · Unlocked ✓
+                        </a>
+                      } @else {
+                        <span class="phone-badge locked">
+                          🔒 {{ t.contactPhone || '+91 •••••• ••••' }} · Unlocks after confirmation or seat booking
+                        </span>
+                      }
+                    </div>
+                  }
                   <div class="share-actions">
+                    <a
+                      [routerLink]="auth.isAuthenticated() ? ['/messages'] : ['/login']"
+                      class="btn btn-outline share-btn chat-icon-btn"
+                      title="Open Chat"
+                    >
+                      💬 Chat
+                    </a>
                     <button type="button" class="btn btn-outline share-btn" (click)="copyProfileLink(t)">
                       {{ linkCopied() ? 'Link Copied' : 'Copy Profile Link' }}
                     </button>
@@ -1023,6 +1045,11 @@ interface TutorMetricsApiResponse {
     .name-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .name-line h1 { font-size: 28px; margin: 0; }
     .share-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .contact-release-row { margin-top: 8px; }
+    .phone-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px; }
+    .phone-badge.locked { background: #f3f4f6; color: var(--muted); border: 1px solid var(--line); }
+    .phone-badge.unlocked { background: var(--green-soft); color: var(--green); border: 1px solid #a7f3d0; }
+    .chat-icon-btn { border-color: #c7d2fe; background: #eef2ff; color: var(--purple); }
     .share-btn { padding: 7px 14px; font-size: 12px; }
     .whatsapp-share-btn { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
     .whatsapp-share-btn:hover { background: #dcfce7; border-color: #86efac; }
@@ -1366,6 +1393,8 @@ export class TutorProfileComponent {
           ratingCount: doc.ratingCount,
           verified: true,
           isAcceptingStudents: doc.isAcceptingStudents ?? true,
+          contactPhone: doc.contactPhone,
+          contactPhoneUnlocked: doc.contactPhoneUnlocked ?? false,
           rankingScore: 95,
           availableDays: doc.availableDays?.length
             ? doc.availableDays
@@ -1678,6 +1707,7 @@ export class TutorProfileComponent {
           this.bookingMessage.set(
             `Seat S${res.bookedSeatNumber} booked! Please join from the tuition start date.`,
           );
+          this.loadTutorById(t.id);
         },
         error: (err: { error?: { message?: string | string[] } }) => {
           this.bookingSeat.set(false);
