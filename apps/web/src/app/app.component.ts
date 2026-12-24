@@ -50,7 +50,12 @@ interface RootCarryoverItem {
             </a>
           }
           @if (auth.isAuthenticated()) {
-            <a routerLink="/messages" routerLinkActive="active">Enquiries &amp; Chat</a>
+            <a routerLink="/messages" routerLinkActive="active">
+              Enquiries &amp; Chat
+              @if (notifications.unreadChatCount() > 0) {
+                <span class="nav-chat-badge">{{ notifications.unreadChatCount() }}</span>
+              }
+            </a>
           }
           @if (auth.isAuthenticated() && !isTutor()) {
             <a [routerLink]="dashboardLink()" routerLinkActive="active">Dashboard</a>
@@ -58,6 +63,17 @@ interface RootCarryoverItem {
         </nav>
         <div class="navright">
           @if (auth.isAuthenticated()) {
+            <a
+              routerLink="/messages"
+              class="notif-bell-btn"
+              aria-label="Chat"
+              title="Enquiries & Chat"
+            >
+              💬
+              @if (notifications.unreadChatCount() > 0) {
+                <span class="notif-badge">{{ notifications.unreadChatCount() }}</span>
+              }
+            </a>
             <button
               type="button"
               class="notif-bell-btn"
@@ -78,6 +94,17 @@ interface RootCarryoverItem {
         </div>
         <div class="mobile-right-actions">
           @if (auth.isAuthenticated()) {
+            <a
+              routerLink="/messages"
+              class="notif-bell-btn"
+              aria-label="Chat"
+              title="Enquiries & Chat"
+            >
+              💬
+              @if (notifications.unreadChatCount() > 0) {
+                <span class="notif-badge">{{ notifications.unreadChatCount() }}</span>
+              }
+            </a>
             <button
               type="button"
               class="notif-bell-btn"
@@ -278,6 +305,7 @@ interface RootCarryoverItem {
     .brand-accent { color: var(--purple); }
     .navlinks { display: flex; gap: 24px; color: var(--muted); font-weight: 600; }
     .navlinks a.active { color: var(--purple); }
+    .nav-chat-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #dc2626; color: #ffffff; font-size: 10px; font-weight: 800; margin-left: 5px; }
     .navright { display: flex; align-items: center; gap: 10px; }
     .user-pill { font-size: 12px; font-weight: 700; color: var(--purple); background: var(--purple-soft); padding: 7px 11px; border-radius: 20px; }
     .mobile-right-actions { display: none; align-items: center; gap: 8px; }

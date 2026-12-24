@@ -1,4 +1,4 @@
-import { Injectable, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
 import { AuthStore } from './auth.store';
 
@@ -20,6 +20,14 @@ export class NotificationsStore {
 
   readonly items = signal<NotificationItem[]>([]);
   readonly unreadCount = signal(0);
+  readonly unreadChatCount = computed(
+    () =>
+      this.items().filter(
+        (n) =>
+          !n.read &&
+          (n.type === 'MESSAGE_RECEIVED' || n.type === 'ENQUIRY_RECEIVED'),
+      ).length,
+  );
   readonly pushSupported = signal(
     typeof window !== 'undefined' &&
       'serviceWorker' in navigator &&
