@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Get,
   NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -55,6 +56,7 @@ import {
   haversineDistanceKm,
 } from '../discovery/ranking.util';
 import { buildDescriptiveTutorBio } from './bio-generator.util';
+import { NotificationsService } from '../notifications/notifications.service';
 import { TutorProfileDocument, TutorProfileEntity } from './tutor.schema';
 
 class UpsertBatchDto {
@@ -81,6 +83,13 @@ class UpsertBatchDto {
     message: 'bookingStartDate must be YYYY-MM-DD',
   })
   bookingStartDate!: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^(\d{4}-\d{2}-\d{2})?$/, {
+    message: 'tuitionStartDate must be YYYY-MM-DD',
+  })
+  tuitionStartDate?: string;
 
   @IsNumber()
   @Min(0)
@@ -307,6 +316,8 @@ export class TutorsController {
     @InjectModel(TutorProfileEntity.name)
     private readonly tutorModel: Model<TutorProfileDocument>,
     private readonly config: ConfigService,
+    @Optional()
+    private readonly notifications?: NotificationsService,
   ) {}
 
   /** Parses an optional Bearer access token without rejecting unauthenticated callers. */
@@ -758,12 +769,29 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       ? profile.batches.findIndex((b) => b.batchId === dto.batchId)
       : -1;
 
+    let announcedBatch: {
+      batchName: string;
+      tuitionStartDate: string;
+      parentUserIds: string[];
+    } | null = null;
+
     if (idx >= 0) {
       const existing = profile.batches[idx];
+      const nextTuitionDate = dto.tuitionStartDate?.trim() ?? '';
+      if (nextTuitionDate && nextTuitionDate !== (existing.tuitionStartDate ?? '')) {
+        announcedBatch = {
+          batchName: dto.batchName.trim(),
+          tuitionStartDate: nextTuitionDate,
+          parentUserIds: Array.from(
+            new Set((existing.bookedSeats ?? []).map((s) => s.parentUserId)),
+          ),
+        };
+      }
       existing.batchName = dto.batchName.trim();
       existing.daysPerWeek = dto.daysPerWeek;
       existing.scheduleDays = dto.scheduleDays.trim();
       existing.bookingStartDate = dto.bookingStartDate;
+      existing.tuitionStartDate = nextTuitionDate;
       existing.carryoverCount = dto.carryoverCount;
       existing.newSeatsToAdd = dto.newSeatsToAdd;
     } else {
@@ -773,6 +801,8 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
         daysPerWeek: dto.daysPerWeek,
         scheduleDays: dto.scheduleDays.trim(),
         bookingStartDate: dto.bookingStartDate,
+        tuitionStartDate: dto.tuitionStartDate?.trim() ?? '',
+        milestone50Notified: false,
         carryoverCount: dto.carryoverCount,
         newSeatsToAdd: dto.newSeatsToAdd,
         bookedSeats: [],
@@ -780,6 +810,20 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     }
 
     await profile.save();
+
+    if (announcedBatch && this.notifications) {
+      await Promise.all(
+        announcedBatch.parentUserIds.map((pId) =>
+          this.notifications!.notifyUser(pId, {
+            type: 'TUITION_START_ANNOUNCED',
+            title: `Tuition start date set for ${announcedBatch!.batchName}`,
+            body: `${profile.displayName} announced tuition starts on ${announcedBatch!.tuitionStartDate}.`,
+            link: `/tutor/${String(profile._id)}`,
+          }),
+        ),
+      );
+    }
+
     return this.mapPublicBatches(profile.batches);
   }
 
@@ -856,6 +900,44 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       throw new BadRequestException('Seat was already booked by another student.');
     }
 
+    const updatedBatch = updated.batches.find((b) => b.batchId === batchId);
+    if (this.notifications) {
+      await this.notifications.notifyUser(updated.userId, {
+        type: 'SEAT_BOOKED',
+        title: `Seat S${dto.seatNumber} booked in ${batch.batchName}`,
+        body: `${dto.studentName?.trim() || 'A student'} booked Seat S${dto.seatNumber}.`,
+        link: `/tutor/${String(updated._id)}`,
+      });
+      await this.notifications.notifyUser(req.user!.sub, {
+        type: 'SEAT_BOOKED',
+        title: `Seat S${dto.seatNumber} confirmed`,
+        body: `Your seat in ${batch.batchName} with ${updated.displayName} is confirmed.`,
+        link: `/tutor/${String(updated._id)}`,
+      });
+
+      if (updatedBatch) {
+        const total = updatedBatch.carryoverCount + updatedBatch.newSeatsToAdd;
+        const filled =
+          updatedBatch.carryoverCount + (updatedBatch.bookedSeats?.length ?? 0);
+        if (
+          total > 0 &&
+          filled >= Math.ceil(total * 0.5) &&
+          !updatedBatch.milestone50Notified
+        ) {
+          await this.tutorModel.updateOne(
+            { _id: id, 'batches.batchId': batchId },
+            { $set: { 'batches.$.milestone50Notified': true } },
+          );
+          await this.notifications.notifyUser(updated.userId, {
+            type: 'BATCH_50_PERCENT',
+            title: `50% seats filled in ${batch.batchName}`,
+            body: `${filled}/${total} seats are now filled/blocked. Open your batch editor to set the tuition start date.`,
+            link: `/tutor/${String(updated._id)}`,
+          });
+        }
+      }
+    }
+
     return {
       bookedSeatNumber: dto.seatNumber,
       batches: this.mapPublicBatches(updated.batches),
@@ -874,6 +956,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
         scheduleDays: b.scheduleDays,
         bookingStartDate: b.bookingStartDate,
         bookingEndDate: Number.isNaN(end.getTime()) ? b.bookingStartDate : end.toISOString().slice(0, 10),
+        tuitionStartDate: b.tuitionStartDate || '',
         carryoverCount: b.carryoverCount,
         newSeatsToAdd: b.newSeatsToAdd,
         bookedSeatNumbers: (b.bookedSeats ?? []).map((s) => s.seatNumber),

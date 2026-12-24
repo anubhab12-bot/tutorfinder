@@ -13,6 +13,14 @@ import {
 } from './community/community.schema';
 import { EnquiriesController } from './enquiries/enquiries.controller';
 import {
+  NotificationEntity,
+  NotificationSchema,
+  PushSubscriptionEntity,
+  PushSubscriptionSchema,
+} from './notifications/notification.schema';
+import { NotificationsController } from './notifications/notifications.controller';
+import { NotificationsService } from './notifications/notifications.service';
+import {
   AuditLogEntity,
   AuditLogSchema,
   EnquiryEntity,
@@ -39,6 +47,8 @@ import { TutorsController } from './tutors/tutors.controller';
       { name: CommunityPostEntity.name, schema: CommunityPostSchema },
       { name: CommunityMessageEntity.name, schema: CommunityMessageSchema },
       { name: EnquiryMessageEntity.name, schema: EnquiryMessageSchema },
+      { name: NotificationEntity.name, schema: NotificationSchema },
+      { name: PushSubscriptionEntity.name, schema: PushSubscriptionSchema },
     ]),
   ],
   controllers: [
@@ -47,7 +57,9 @@ import { TutorsController } from './tutors/tutors.controller';
     EnquiriesController,
     AdminController,
     CommunityController,
+    NotificationsController,
   ],
-  providers: [CommunityGateway],
+  providers: [CommunityGateway, NotificationsService],
+  exports: [NotificationsService],
 })
 export class MarketplaceModule {}
