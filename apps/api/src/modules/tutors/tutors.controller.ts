@@ -1298,6 +1298,16 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     await profile.save();
     await this.syncScheduledCarryoverPrompts(profile);
 
+    if (storedValue && !batch.carryoverPromptSent && this.notifications) {
+      const nextClass = inferNextClassLevel(batch.classLevel, batch.batchName);
+      await this.notifications.notifyUser(req.user!.sub, {
+        type: 'SEAT_BOOKED',
+        title: `Carryover poll scheduled: ${batch.batchName}`,
+        body: `Enrolled guardians will be asked (Yes / No) for ${nextClass} on ${rawDate.replace('T', ' ')}.`,
+        link: `/tutor/${String(profile._id)}`,
+      });
+    }
+
     return {
       batches: this.mapPublicBatches(profile.batches, req.user!.sub),
       carryoverAskDate: storedValue,
@@ -1540,8 +1550,16 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       profile.markModified('batches');
       await profile.save();
       if (this.notifications) {
-        await Promise.all(
-          toNotify.map((n) =>
+        const batchCounts = new Map<string, { nextClass: string; count: number }>();
+        for (const n of toNotify) {
+          const prev = batchCounts.get(n.batchName);
+          batchCounts.set(n.batchName, {
+            nextClass: n.nextClass,
+            count: (prev?.count ?? 0) + 1,
+          });
+        }
+        await Promise.all([
+          ...toNotify.map((n) =>
             this.notifications!.notifyUser(n.parentUserId, {
               type: 'SEAT_BOOKED',
               title: `Carryover to ${n.nextClass}? (Yes / No)`,
@@ -1549,7 +1567,15 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
               link: `/parent`,
             }),
           ),
-        );
+          ...Array.from(batchCounts.entries()).map(([batchName, info]) =>
+            this.notifications!.notifyUser(profile.userId, {
+              type: 'SEAT_BOOKED',
+              title: `Carryover poll sent: ${batchName}`,
+              body: `Asked ${info.count} enrolled guardian(s) to carry over to ${info.nextClass}.`,
+              link: `/tutor/${String(profile._id)}`,
+            }),
+          ),
+        ]);
       }
     }
   }
