@@ -99,6 +99,18 @@ interface PublicTutorApiResponse {
                       Nearby area · Personal details hidden for peer tutors
                     </p>
                   }
+                  <div class="share-actions">
+                    <button type="button" class="share-chip-btn" (click)="copyProfileLink(t)">
+                      {{ linkCopied() ? 'Profile Link Copied ✓' : '🔗 Copy Profile Link' }}
+                    </button>
+                    <a
+                      routerLink="/community"
+                      [queryParams]="{ shareTutorId: t.id, shareTutorName: t.displayName }"
+                      class="share-chip-btn share-comm-btn"
+                    >
+                      📢 Share to Community
+                    </a>
+                  </div>
                 </div>
               </div>
 
@@ -594,6 +606,10 @@ interface PublicTutorApiResponse {
     .bigavatar-img { object-fit: cover; border: 1px solid var(--line); }
     .name-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .name-line h1 { font-size: 28px; margin: 0; }
+    .share-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .share-chip-btn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+    .share-chip-btn:hover { border-color: var(--purple); color: var(--purple); }
+    .share-comm-btn { background: var(--purple-soft); border-color: #dbe4ff; color: var(--purple); }
     .headline { margin: 4px 0 2px; font-weight: 600; color: var(--ink); font-size: 14px; }
     .loc-line { margin: 0; font-size: 13px; }
     .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
@@ -693,6 +709,7 @@ export class TutorProfileComponent {
   readonly HOME_VISIT = TeachingArrangement.HOME_VISIT;
   readonly tutor = signal<TutorCard | null>(null);
   readonly loading = signal(false);
+  readonly linkCopied = signal(false);
   readonly restrictedForTutor = signal(false);
   readonly bioExpanded = signal(false);
   readonly submitted = signal(false);
@@ -800,6 +817,16 @@ export class TutorProfileComponent {
         }
       },
     });
+  }
+
+  copyProfileLink(t: TutorCard): void {
+    if (typeof window === 'undefined') return;
+    const baseHref = document.querySelector('base')?.getAttribute('href') || '/';
+    const prefix = baseHref.endsWith('/') ? baseHref.slice(0, -1) : baseHref;
+    const url = `${window.location.origin}${prefix}/tutor/${t.id}`;
+    navigator.clipboard?.writeText(url).catch(() => {});
+    this.linkCopied.set(true);
+    setTimeout(() => this.linkCopied.set(false), 2500);
   }
 
   hasLongBio(html?: string): boolean {
