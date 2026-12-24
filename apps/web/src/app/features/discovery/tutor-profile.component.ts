@@ -15,6 +15,7 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
 import { CommunityStore } from '../../core/services/community.store';
 import { GeocodingService } from '../../core/services/geocoding.service';
+import { NotificationsStore } from '../../core/services/notifications.store';
 import {
   TutorBatchView,
   TutorCard,
@@ -127,7 +128,7 @@ interface TutorMetricsApiResponse {
                       Nearby area · Personal details hidden for peer tutors
                     </p>
                   }
-                  @if (!isPeerTutorView()) {
+                  @if (!isOwnProfile() && !isPeerTutorView()) {
                     <p class="muted loc-line">
                       @if (t.contactPhoneUnlocked && t.contactPhone) {
                         <a [href]="'tel:' + t.contactPhone" class="phone-link">
@@ -147,26 +148,31 @@ interface TutorMetricsApiResponse {
                       title="Open Chat"
                     >
                       Chat
+                      @if (notifications.unreadChatCount() > 0) {
+                        <span class="chat-pill-count">{{ notifications.unreadChatCount() }}</span>
+                      }
                     </a>
-                    <button type="button" class="btn btn-outline share-btn" (click)="copyProfileLink(t)">
-                      {{ linkCopied() ? 'Link Copied' : 'Copy Profile Link' }}
-                    </button>
-                    <a
-                      [href]="whatsappShareUrl(t)"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="btn btn-outline share-btn"
-                    >
-                      Share via WhatsApp
-                    </a>
-                    @if (!isPeerTutorView() && joinedGuardianCommunities().length > 0) {
-                      <button
-                        type="button"
-                        class="btn btn-outline share-btn"
-                        (click)="toggleShareBox(t)"
-                      >
-                        Share to Community
+                    @if (!isOwnProfile() && !isPeerTutorView()) {
+                      <button type="button" class="btn btn-outline share-btn" (click)="copyProfileLink(t)">
+                        {{ linkCopied() ? 'Link Copied' : 'Copy Profile Link' }}
                       </button>
+                      <a
+                        [href]="whatsappShareUrl(t)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn btn-outline share-btn"
+                      >
+                        Share via WhatsApp
+                      </a>
+                      @if (joinedGuardianCommunities().length > 0) {
+                        <button
+                          type="button"
+                          class="btn btn-outline share-btn"
+                          (click)="toggleShareBox(t)"
+                        >
+                          Share to Community
+                        </button>
+                      }
                     }
                   </div>
                   @if (shareBoxOpen() && joinedGuardianCommunities().length > 0) {
@@ -1060,6 +1066,7 @@ interface TutorMetricsApiResponse {
     .share-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
     .phone-link { color: var(--green); font-weight: 700; }
     .share-btn { padding: 7px 14px; font-size: 12px; }
+    .chat-pill-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #dc2626; color: #ffffff; font-size: 10px; font-weight: 800; }
     .share-direct-box { display: grid; gap: 8px; margin-top: 10px; max-width: 440px; }
     .share-select { width: 100%; padding: 7px 10px; font-size: 12px; }
     .share-note-input { width: 100%; padding: 8px 10px; font-size: 12px; }
@@ -1198,6 +1205,7 @@ export class TutorProfileComponent {
   private readonly catalog = inject(TutorCatalogService);
   private readonly communityStore = inject(CommunityStore);
   private readonly geocoding = inject(GeocodingService);
+  readonly notifications = inject(NotificationsStore);
 
   readonly HOME_VISIT = TeachingArrangement.HOME_VISIT;
   readonly tutor = signal<TutorCard | null>(null);
