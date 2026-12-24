@@ -166,3 +166,18 @@ export class RefreshTokenDto {
   @MinLength(10)
   refreshToken!: string;
 }
+
+export class FirebasePhoneAuthDto {
+  @IsString()
+  @MinLength(20)
+  idToken!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  fullName?: string;
+
+  @IsOptional()
+  @IsEnum([UserRole.PARENT, UserRole.TUTOR])
+  role?: UserRole.PARENT | UserRole.TUTOR;
+}

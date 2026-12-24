@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  FirebasePhoneAuthDto,
   GoogleAuthDto,
   LoginDto,
   RefreshTokenDto,
@@ -57,6 +58,13 @@ export class AuthController {
   @ApiOperation({ summary: 'Verify mobile OTP and issue access + refresh tokens' })
   verifyOtp(@Body() dto: VerifyOtpDto) {
     return this.authService.verifyMobileOtp(dto);
+  }
+
+  @Post('firebase-phone')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify Firebase Phone Auth ID token and issue access + refresh tokens' })
+  firebasePhoneAuth(@Body() dto: FirebasePhoneAuthDto) {
+    return this.authService.firebasePhoneAuth(dto);
   }
 
   @Post('refresh')
