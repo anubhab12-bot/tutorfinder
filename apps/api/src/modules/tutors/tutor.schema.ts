@@ -89,7 +89,7 @@ export class CarryoverResponseEntry {
   @Prop({ default: '' })
   targetBatchName?: string;
 
-  @Prop({ default: null })
+  @Prop({ type: Number, default: null })
   assignedSeatNumber?: number | null;
 }
 
