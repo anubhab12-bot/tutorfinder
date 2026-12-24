@@ -456,7 +456,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
     </section>
   `,
   styles: `
-    .page { padding: 32px 0 48px; }
+    .page { padding-top: 32px; padding-bottom: 48px; }
     .wizard { max-width: 760px; margin: 0 auto; padding: 30px; box-shadow: var(--shadow); display: grid; gap: 14px; }
     .eyebrow { display: inline-block; width: fit-content; background: var(--purple-soft); color: var(--purple); padding: 5px 10px; border-radius: 20px; font-size: 11px; font-weight: 800; }
     h1 { font-size: 28px; }

@@ -65,7 +65,7 @@ interface AuditEntry {
     </section>
   `,
   styles: `
-    .page { padding: 32px 0; display: grid; gap: 20px; }
+    .page { padding-top: 32px; padding-bottom: 32px; display: grid; gap: 20px; }
     .table-wrap { overflow-x: auto; }
     .table { width: 100%; border-collapse: collapse; margin-top: 12px; }
     .table th, .table td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); }

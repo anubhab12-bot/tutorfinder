@@ -243,7 +243,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     </section>
   `,
   styles: `
-    .page { padding: 28px 0 48px; }
+    .page { padding-top: 28px; padding-bottom: 48px; }
     .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
     .page-head h1 { font-size: 30px; }
     .page-head p { margin: 4px 0 0; }
@@ -290,7 +290,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
       .filter-drawer.open { display: block; }
     }
     @media (max-width: 540px) {
-      .page { padding: 18px 0 40px; }
+      .page { padding-top: 18px; padding-bottom: 40px; }
       .page-head { gap: 12px; margin-bottom: 16px; }
       .page-head h1 { font-size: 24px; }
       .filters { grid-template-columns: 1fr; gap: 12px; padding: 16px; }
