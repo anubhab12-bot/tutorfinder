@@ -252,11 +252,18 @@ export class EnquiriesChatComponent implements OnDestroy {
   constructor() {
     this.loadEnquiries();
     this.pollHandle = setInterval(() => {
+      this.refreshEnquiriesList();
       const active = this.activeEnquiry();
       if (active) {
         this.loadThread(active._id, false);
       }
     }, 4000);
+  }
+
+  private refreshEnquiriesList(): void {
+    this.api.get<EnquiryRecordApi[]>('/enquiries/my').subscribe({
+      next: (list) => this.enquiries.set(list),
+    });
   }
 
   ngOnDestroy(): void {
