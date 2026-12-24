@@ -16,6 +16,8 @@ import {
   AuditLogEntity,
   AuditLogSchema,
   EnquiryEntity,
+  EnquiryMessageEntity,
+  EnquiryMessageSchema,
   EnquirySchema,
   OutboxEventEntity,
   OutboxEventSchema,
@@ -36,6 +38,7 @@ import { TutorsController } from './tutors/tutors.controller';
       { name: CommunityEntity.name, schema: CommunitySchema },
       { name: CommunityPostEntity.name, schema: CommunityPostSchema },
       { name: CommunityMessageEntity.name, schema: CommunityMessageSchema },
+      { name: EnquiryMessageEntity.name, schema: EnquiryMessageSchema },
     ]),
   ],
   controllers: [

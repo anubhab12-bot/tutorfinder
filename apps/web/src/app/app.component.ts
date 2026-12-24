@@ -26,6 +26,9 @@ import { AuthStore } from './core/services/auth.store';
               Tutor Profile
             </a>
           }
+          @if (auth.isAuthenticated()) {
+            <a routerLink="/messages" routerLinkActive="active">Enquiries &amp; Chat</a>
+          }
           @if (auth.isAuthenticated() && !isTutor()) {
             <a [routerLink]="dashboardLink()" routerLinkActive="active">Dashboard</a>
           }

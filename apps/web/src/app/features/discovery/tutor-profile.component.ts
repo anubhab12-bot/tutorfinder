@@ -230,7 +230,8 @@ interface PublicTutorApiResponse {
                   or exact address.
                 </p>
                 <div class="owner-actions">
-                  <a routerLink="/tutor/onboarding" class="btn btn-primary full">Edit Profile Details</a>
+                  <a routerLink="/messages" class="btn btn-primary full">Enquiries &amp; Admission Chat</a>
+                  <a routerLink="/tutor/onboarding" class="btn btn-outline full">Edit Profile Details</a>
                   <a routerLink="/find-tutors" class="btn btn-outline full">View in Tutor Directory</a>
                 </div>
               </div>
@@ -242,13 +243,26 @@ interface PublicTutorApiResponse {
                   address stay private until you choose to connect.
                 </p>
 
+                @if (enquiryError()) {
+                  <tf-state-banner kind="error" title="Could not send enquiry" [message]="enquiryError()" />
+                }
+
                 @if (submitted()) {
                   <tf-state-banner
                     kind="empty"
                     title="Enquiry sent!"
-                    message="Track its status anytime in your Parent Dashboard."
+                    [message]="
+                      maskedNotice() ||
+                      'Your admission chat is now open. Personal contact details stay masked until admission is confirmed.'
+                    "
                   />
-                  <a routerLink="/parent/dashboard" class="btn btn-primary full">Go to Dashboard</a>
+                  <a
+                    routerLink="/messages"
+                    [queryParams]="{ enquiryId: createdEnquiryId() }"
+                    class="btn btn-primary full"
+                  >
+                    Open Admission Chat
+                  </a>
                 } @else {
                   <form [formGroup]="form" (ngSubmit)="submitEnquiry()" class="enquiry-form">
                     <label>
@@ -284,8 +298,8 @@ interface PublicTutorApiResponse {
                         placeholder="Share preferred schedule or learning goals..."
                       ></textarea>
                     </label>
-                    <button type="submit" class="btn btn-primary full" [disabled]="form.invalid">
-                      Send Enquiry
+                    <button type="submit" class="btn btn-primary full" [disabled]="form.invalid || sendingEnquiry()">
+                      {{ sendingEnquiry() ? 'Sending...' : 'Send Enquiry' }}
                     </button>
                   </form>
                 }
@@ -356,6 +370,10 @@ export class TutorProfileComponent {
   readonly tutor = signal<TutorCard | null>(null);
   readonly loading = signal(false);
   readonly submitted = signal(false);
+  readonly sendingEnquiry = signal(false);
+  readonly enquiryError = signal('');
+  readonly maskedNotice = signal('');
+  readonly createdEnquiryId = signal<string | null>(null);
   readonly isOwnProfile = computed(() => {
     const user = this.auth.user();
     const id = this.route.snapshot.paramMap.get('id') ?? '';
@@ -496,17 +514,54 @@ export class TutorProfileComponent {
 
   submitEnquiry(): void {
     const t = this.tutor();
-    if (!t || this.form.invalid) return;
+    if (!t || this.form.invalid || this.sendingEnquiry()) return;
+    const token = this.auth.accessToken();
+    if (!token || token.startsWith('preview-')) {
+      this.enquiryError.set('Please sign in as a Parent / Guardian to send an enquiry.');
+      return;
+    }
+
     const v = this.form.getRawValue();
-    this.catalog.addEnquiry({
-      tutorId: t.id,
-      tutorName: t.displayName,
-      subject: v.subject,
-      classLevel: v.classLevel,
-      arrangement: v.arrangement,
-      message: v.message,
-      quotedFee: t.startingFee,
-    });
-    this.submitted.set(true);
+    this.sendingEnquiry.set(true);
+    this.enquiryError.set('');
+
+    this.api
+      .post<{ enquiry: { _id: string }; wasMasked: boolean }>('/enquiries', {
+        tutorId: t.id,
+        subject: v.subject,
+        classLevel: v.classLevel,
+        arrangement: v.arrangement,
+        message: v.message,
+      })
+      .subscribe({
+        next: (res) => {
+          this.sendingEnquiry.set(false);
+          this.createdEnquiryId.set(res.enquiry._id);
+          if (res.wasMasked) {
+            this.maskedNotice.set(
+              'Enquiry sent! Personal phone/email/links were masked until admission is confirmed.',
+            );
+          }
+          this.catalog.addEnquiry({
+            tutorId: t.id,
+            tutorName: t.displayName,
+            subject: v.subject,
+            classLevel: v.classLevel,
+            arrangement: v.arrangement,
+            message: v.message,
+            quotedFee: t.startingFee,
+          });
+          this.submitted.set(true);
+        },
+        error: (err: { error?: { message?: string | string[] } }) => {
+          this.sendingEnquiry.set(false);
+          const msg = err?.error?.message;
+          this.enquiryError.set(
+            Array.isArray(msg)
+              ? msg.join(', ')
+              : (msg ?? 'Could not send enquiry. Please try again.'),
+          );
+        },
+      });
   }
 }
