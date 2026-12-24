@@ -46,6 +46,7 @@ export interface TutorBatchView {
   batchId: string;
   batchName: string;
   classLevel?: string;
+  nextClassLevel?: string;
   daysPerWeek: number;
   scheduleDays: string;
   bookingStartDate: string;
@@ -53,6 +54,11 @@ export interface TutorBatchView {
   tuitionStartDate?: string;
   carryoverCount: number;
   newSeatsToAdd: number;
+  carryoverAskDate?: string;
+  carryoverPromptActive?: boolean;
+  carryoverYesCount?: number;
+  carryoverNoCount?: number;
+  myCarryoverDecision?: 'YES' | 'NO' | null;
   bookedSeatNumbers: number[];
   announcements?: { id: string; message: string; createdAt: string }[];
   waitlistCount?: number;

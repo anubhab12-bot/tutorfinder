@@ -558,6 +558,10 @@ interface TutorMetricsApiResponse {
                       <input type="number" formControlName="newSeatsToAdd" min="0" max="200" class="field" />
                     </label>
                   </div>
+                  <label>
+                    <span>Ask Guardians Carryover On (Date of year)</span>
+                    <input type="date" formControlName="carryoverAskDate" class="field" />
+                  </label>
                   <button type="submit" class="btn btn-primary" [disabled]="batchForm.invalid || savingBatch()">
                     {{ savingBatch() ? 'Saving batch...' : 'Save Batch & Update Seat Map' }}
                   </button>
@@ -765,6 +769,36 @@ interface TutorMetricsApiResponse {
                         }
                       </div>
 
+                      <div class="carryover-poll-box">
+                        <div class="roster-head">
+                          <strong>Annual Carryover Poll (→ {{ b.nextClassLevel || 'Next Class' }})</strong>
+                          <span class="muted small">
+                            YES: {{ b.carryoverYesCount ?? 0 }} · NO: {{ b.carryoverNoCount ?? 0 }}
+                          </span>
+                        </div>
+                        <p class="muted small">
+                          {{
+                            b.carryoverAskDate
+                              ? 'Scheduled date: ' + b.carryoverAskDate
+                              : 'No date set yet — edit batch to pick a date or ask now.'
+                          }}
+                        </p>
+                        <button
+                          type="button"
+                          class="btn btn-outline full"
+                          [disabled]="askingCarryover()"
+                          (click)="askCarryoverNow(b.batchId)"
+                        >
+                          {{
+                            askingCarryover()
+                              ? 'Sending poll...'
+                              : b.carryoverPromptActive
+                                ? 'Re-notify Enrolled Guardians'
+                                : 'Ask Guardians Now (Yes / No)'
+                          }}
+                        </button>
+                      </div>
+
                       <div class="announce-box">
                         <strong>Send Notice to Enrolled Parents</strong>
                         <div class="announce-form">
@@ -788,6 +822,39 @@ interface TutorMetricsApiResponse {
                           <p class="booking-ok">{{ noticeStatus() }}</p>
                         }
                       </div>
+                    </div>
+                  } @else if (b.carryoverPromptActive && auth.isAuthenticated()) {
+                    <div class="carryover-poll-box guardian">
+                      <strong>Carryover to {{ b.nextClassLevel || 'Next Class' }}?</strong>
+                      @if (b.myCarryoverDecision === 'YES') {
+                        <p class="muted small">
+                          You answered <strong>Yes</strong> — your seat for {{ b.nextClassLevel }} has been automatically booked!
+                        </p>
+                      } @else if (b.myCarryoverDecision === 'NO') {
+                        <p class="muted small">You opted <strong>No</strong> for next-class carryover.</p>
+                      } @else {
+                        <p class="muted small">
+                          Do you want to carry over your child to {{ b.nextClassLevel || 'the next class' }}? If Yes, a seat will be booked automatically.
+                        </p>
+                        <div class="carryover-yn-row">
+                          <button
+                            type="button"
+                            class="btn btn-outline"
+                            [disabled]="respondingCarryover()"
+                            (click)="respondCarryover(t.id, b.batchId, 'NO')"
+                          >
+                            No
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-primary"
+                            [disabled]="respondingCarryover()"
+                            (click)="respondCarryover(t.id, b.batchId, 'YES')"
+                          >
+                            {{ respondingCarryover() ? 'Booking...' : 'Yes, Carry Over' }}
+                          </button>
+                        </div>
+                      }
                     </div>
                   }
                 }
@@ -1054,6 +1121,8 @@ interface TutorMetricsApiResponse {
     .roster-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .promote-btn { border: 1px solid #c7d2fe; background: #eef2ff; color: var(--purple); border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
     .promote-field { display: grid; gap: 6px; font-size: 12px; font-weight: 700; }
+    .carryover-poll-box { border: 1px solid #c7d2fe; background: #eef2ff; border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; margin-top: 8px; }
+    .carryover-yn-row { display: flex; gap: 8px; flex-wrap: wrap; }
     .release-btn { border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
     .confirm-backdrop { position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); display: grid; place-items: center; padding: 16px; }
     .confirm-card { width: 100%; max-width: 420px; background: var(--white); border-radius: 16px; padding: 20px; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22); display: grid; gap: 12px; border: 1px solid var(--line); }
@@ -1129,6 +1198,8 @@ export class TutorProfileComponent {
   readonly togglingAccepting = signal(false);
   readonly releasingSeat = signal<number | null>(null);
   readonly promotingSeat = signal<number | null>(null);
+  readonly askingCarryover = signal(false);
+  readonly respondingCarryover = signal(false);
   readonly pendingRelease = signal<{
     batchId: string;
     batchName: string;
@@ -1217,6 +1288,7 @@ export class TutorProfileComponent {
     tuitionStartDate: [''],
     carryoverCount: [0, [Validators.required, Validators.min(0)]],
     newSeatsToAdd: [6, [Validators.required, Validators.min(0)]],
+    carryoverAskDate: [''],
   });
 
   readonly form = this.fb.nonNullable.group({
@@ -1528,6 +1600,7 @@ export class TutorProfileComponent {
       tuitionStartDate: b.tuitionStartDate ?? '',
       carryoverCount: b.carryoverCount,
       newSeatsToAdd: b.newSeatsToAdd,
+      carryoverAskDate: b.carryoverAskDate ?? '',
     });
     this.showBatchEditor.set(true);
   }
@@ -1548,6 +1621,7 @@ export class TutorProfileComponent {
         tuitionStartDate: v.tuitionStartDate || '',
         carryoverCount: Number(v.carryoverCount) || 0,
         newSeatsToAdd: Number(v.newSeatsToAdd) || 0,
+        carryoverAskDate: v.carryoverAskDate || '',
       })
       .subscribe({
         next: (batches) => {
@@ -1640,6 +1714,62 @@ export class TutorProfileComponent {
           this.tutor.set({ ...t, isAcceptingStudents: res.isAcceptingStudents });
         },
         error: () => this.togglingAccepting.set(false),
+      });
+  }
+
+  askCarryoverNow(batchId: string): void {
+    const t = this.tutor();
+    if (!t || this.askingCarryover()) return;
+    this.askingCarryover.set(true);
+    this.api
+      .post<{ batches: TutorBatchView[]; notifiedCount: number }>(
+        `/tutors/batches/${batchId}/ask-carryover`,
+        {},
+      )
+      .subscribe({
+        next: (res) => {
+          this.askingCarryover.set(false);
+          this.tutor.set({ ...t, batches: res.batches });
+          this.bookingMessage.set(
+            `Carryover Yes/No poll sent to ${res.notifiedCount} enrolled guardian(s).`,
+          );
+        },
+        error: () => this.askingCarryover.set(false),
+      });
+  }
+
+  respondCarryover(
+    tutorId: string,
+    batchId: string,
+    decision: 'YES' | 'NO',
+  ): void {
+    const t = this.tutor();
+    if (!t || this.respondingCarryover()) return;
+    this.respondingCarryover.set(true);
+    this.bookingError.set('');
+    this.api
+      .post<{
+        batches: TutorBatchView[];
+        decision: 'YES' | 'NO';
+        targetBatchName?: string;
+        assignedSeatNumber?: number | null;
+      }>(`/tutors/${tutorId}/batches/${batchId}/carryover-response`, { decision })
+      .subscribe({
+        next: (res) => {
+          this.respondingCarryover.set(false);
+          this.tutor.set({ ...t, batches: res.batches });
+          this.bookingMessage.set(
+            res.decision === 'YES'
+              ? `Carryover confirmed! Seat S${res.assignedSeatNumber} has been automatically booked in ${res.targetBatchName}.`
+              : 'Your No response has been recorded.',
+          );
+        },
+        error: (err: { error?: { message?: string } }) => {
+          this.respondingCarryover.set(false);
+          this.bookingError.set(
+            err?.error?.message ?? 'Only enrolled guardians in this batch can respond.',
+          );
+        },
       });
   }
 
