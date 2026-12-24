@@ -33,6 +33,8 @@ interface NearbyTutorApiItem {
   ratingCount: number;
   verified: boolean;
   isAcceptingStudents?: boolean;
+  contactPhone?: string;
+  contactPhoneUnlocked?: boolean;
   rankingScore: number;
 }
 
@@ -95,6 +97,8 @@ export interface TutorCard {
   ratingCount: number;
   verified: boolean;
   isAcceptingStudents?: boolean;
+  contactPhone?: string;
+  contactPhoneUnlocked?: boolean;
   rankingScore: number;
   availableDays: string[];
   batches?: TutorBatchView[];
