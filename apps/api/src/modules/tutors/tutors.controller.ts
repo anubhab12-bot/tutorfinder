@@ -71,6 +71,11 @@ class UpsertBatchDto {
   @MaxLength(120)
   batchName!: string;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  classLevel?: string;
+
   @IsNumber()
   @Min(1)
   @Max(7)
@@ -892,6 +897,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
         existing.milestoneFullNotified = false;
       }
       existing.batchName = dto.batchName.trim();
+      existing.classLevel = dto.classLevel?.trim() ?? '';
       existing.daysPerWeek = dto.daysPerWeek;
       existing.scheduleDays = dto.scheduleDays.trim();
       existing.bookingStartDate = dto.bookingStartDate;
@@ -902,6 +908,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       profile.batches.push({
         batchId: dto.batchId || randomUUID(),
         batchName: dto.batchName.trim(),
+        classLevel: dto.classLevel?.trim() ?? '',
         daysPerWeek: dto.daysPerWeek,
         scheduleDays: dto.scheduleDays.trim(),
         bookingStartDate: dto.bookingStartDate,
@@ -1173,6 +1180,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       return {
         batchId: b.batchId,
         batchName: b.batchName,
+        classLevel: b.classLevel || '',
         daysPerWeek: b.daysPerWeek,
         scheduleDays: b.scheduleDays,
         bookingStartDate: b.bookingStartDate,

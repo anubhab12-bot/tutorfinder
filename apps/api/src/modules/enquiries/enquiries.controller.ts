@@ -410,9 +410,23 @@ export class EnquiriesController {
 
     let bookedNote = '';
     const tutor = await this.tutorModel.findById(enquiry.tutorId);
-    if (tutor && tutor.batches?.length) {
+    if (tutor) {
       const today = new Date().toISOString().slice(0, 10);
-      for (const batch of tutor.batches) {
+      const classKey = (enquiry.classLevel || '').toLowerCase();
+      const batches = tutor.batches ?? [];
+
+      // Prefer a batch explicitly matching the student's classLevel (or batchName containing it)
+      const matchingBatches = [
+        ...batches.filter(
+          (b) =>
+            (b.classLevel && b.classLevel.toLowerCase() === classKey) ||
+            (classKey && b.batchName.toLowerCase().includes(classKey)),
+        ),
+        ...batches.filter((b) => !b.classLevel && !b.batchName.toLowerCase().includes('class ')),
+      ];
+
+      let bookedExisting = false;
+      for (const batch of matchingBatches) {
         const start = new Date(`${batch.bookingStartDate}T00:00:00.000Z`);
         const end = new Date(start);
         end.setMonth(end.getMonth() + 3);
@@ -426,6 +440,7 @@ export class EnquiriesController {
         );
         if (alreadyBooked) {
           bookedNote = ` Seat S${alreadyBooked.seatNumber} (${batch.batchName}) is reserved.`;
+          bookedExisting = true;
           break;
         }
 
@@ -465,6 +480,7 @@ export class EnquiriesController {
           );
           if (updated) {
             bookedNote = ` Seat S${nextSeat} (${batch.batchName}) has been automatically booked.`;
+            bookedExisting = true;
             if (this.notifications) {
               await this.notifications.syncTutorBatchMilestones(
                 enquiry.tutorUserId,
@@ -472,6 +488,45 @@ export class EnquiriesController {
             }
             break;
           }
+        }
+      }
+
+      // Smart fallback: if tutor has no batch for this class yet, auto-create a batch and reserve Seat S1
+      if (!bookedExisting) {
+        const autoBatchName = `${enquiry.classLevel} ${enquiry.subject} Batch`.trim();
+        const newBatchId = randomUUID();
+        tutor.batches.push({
+          batchId: newBatchId,
+          batchName: autoBatchName,
+          classLevel: enquiry.classLevel,
+          daysPerWeek: 2,
+          scheduleDays: 'Timing to be finalized by tutor',
+          bookingStartDate: today,
+          tuitionStartDate: '',
+          milestone50Notified: false,
+          milestoneFullNotified: false,
+          carryoverCount: 0,
+          newSeatsToAdd: 5,
+          bookedSeats: [
+            {
+              seatNumber: 1,
+              parentUserId: enquiry.parentUserId,
+              studentName: enquiry.parentName,
+              bookedAt: new Date(),
+            },
+          ],
+          announcements: [],
+          waitlistUserIds: [],
+        });
+        await tutor.save();
+        bookedNote = ` A new batch (${autoBatchName}) was automatically created with Seat S1 reserved — the tutor can finalize batch timings & tuition start date on their profile.`;
+        if (this.notifications) {
+          await this.notifications.notifyUser(enquiry.tutorUserId, {
+            type: 'SEAT_BOOKED',
+            title: `New ${enquiry.classLevel} batch auto-created (Seat S1)`,
+            body: `${enquiry.parentName} confirmed admission for ${enquiry.subject} (${enquiry.classLevel}). Open your Tutor Profile to set batch days, timings & tuition start date.`,
+            link: `/tutor/${enquiry.tutorId}`,
+          });
         }
       }
     }

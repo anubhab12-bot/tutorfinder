@@ -502,6 +502,17 @@ interface TutorMetricsApiResponse {
                       <input formControlName="batchName" class="field" placeholder="e.g. Mon & Thu Class 10" />
                     </label>
                     <label>
+                      <span>Class level</span>
+                      <select formControlName="classLevel" class="field">
+                        <option value="">Any class</option>
+                        @for (c of t.classes; track c) {
+                          <option [value]="c">{{ c }}</option>
+                        }
+                      </select>
+                    </label>
+                  </div>
+                  <div class="two-col">
+                    <label>
                       <span>Days per week</span>
                       <select formControlName="daysPerWeek" class="field">
                         <option [value]="1">1 day / week</option>
@@ -512,21 +523,21 @@ interface TutorMetricsApiResponse {
                         <option [value]="6">6 days / week</option>
                       </select>
                     </label>
-                  </div>
-                  <div class="two-col">
                     <label>
                       <span>Batch days &amp; time</span>
                       <input formControlName="scheduleDays" class="field" placeholder="e.g. Mon, Thu · 6:00 PM" />
                     </label>
+                  </div>
+                  <div class="two-col">
                     <label>
                       <span>Admission start date (3-mo window)</span>
                       <input type="date" formControlName="bookingStartDate" class="field" />
                     </label>
+                    <label>
+                      <span>Tuition start date (decided at 50% seats)</span>
+                      <input type="date" formControlName="tuitionStartDate" class="field" />
+                    </label>
                   </div>
-                  <label>
-                    <span>Tuition start date (decided by teacher at 50% seats)</span>
-                    <input type="date" formControlName="tuitionStartDate" class="field" />
-                  </label>
                   <div class="two-col">
                     <label>
                       <span>Carryover (blocked)</span>
@@ -964,6 +975,7 @@ export class TutorProfileComponent {
 
   readonly batchForm = this.fb.nonNullable.group({
     batchName: ['Evening Class 10 Batch', [Validators.required, Validators.minLength(2)]],
+    classLevel: [''],
     daysPerWeek: [2, [Validators.required, Validators.min(1), Validators.max(7)]],
     scheduleDays: ['Mon, Thu · 6:00 PM', Validators.required],
     bookingStartDate: [new Date().toISOString().slice(0, 10), Validators.required],
@@ -1242,6 +1254,7 @@ export class TutorProfileComponent {
     this.editingBatchId.set(b.batchId);
     this.batchForm.patchValue({
       batchName: b.batchName,
+      classLevel: b.classLevel ?? '',
       daysPerWeek: b.daysPerWeek,
       scheduleDays: b.scheduleDays,
       bookingStartDate: b.bookingStartDate,
@@ -1261,6 +1274,7 @@ export class TutorProfileComponent {
       .post<TutorBatchView[]>('/tutors/batches', {
         ...(this.editingBatchId() ? { batchId: this.editingBatchId()! } : {}),
         batchName: v.batchName.trim(),
+        classLevel: v.classLevel || '',
         daysPerWeek: Number(v.daysPerWeek) || 2,
         scheduleDays: v.scheduleDays.trim(),
         bookingStartDate: v.bookingStartDate,
