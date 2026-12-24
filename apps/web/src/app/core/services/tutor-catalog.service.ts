@@ -7,14 +7,21 @@ interface NearbyTutorApiItem {
   displayName: string;
   profilePhotoUrl?: string;
   bio: string;
+  schooling?: string;
   qualifications: string[];
   yearsExperience: number;
+  commitment?: string;
+  partTimeOccupation?: string | null;
+  customJobTitle?: string;
   subjects: string[];
   classes: string[];
   boards: string[];
   languages: string[];
   arrangements: TeachingArrangement[];
   batchSizes?: BatchSize[];
+  batchGenderMode?: string;
+  availableTimeSlots?: string[];
+  availableDays?: string[];
   areaLabel: string;
   approxCoordinates: { lat: number; lng: number };
   distanceKm: number;
@@ -39,14 +46,19 @@ export interface TutorCard {
   profilePhotoUrl?: string;
   displayName: string;
   bio: string;
+  schooling?: string;
   qualifications: string[];
   yearsExperience: number;
+  commitment?: string;
+  partTimeOccupation?: string | null;
+  customJobTitle?: string;
   subjects: string[];
   classes: string[];
   boards: string[];
   languages: string[];
   arrangements: TeachingArrangement[];
   batchSizes: BatchSize[];
+  batchGenderMode?: string;
   supportsSingleGenderBatch: boolean;
   areaLabel: string;
   lat: number;
@@ -310,15 +322,20 @@ export class TutorCatalogService {
               profilePhotoUrl: item.profilePhotoUrl || undefined,
               displayName: item.displayName,
               bio: item.bio,
+              schooling: item.schooling || undefined,
               qualifications: item.qualifications ?? [],
               yearsExperience: item.yearsExperience ?? 0,
+              commitment: item.commitment,
+              partTimeOccupation: item.partTimeOccupation ?? null,
+              customJobTitle: item.customJobTitle || undefined,
               subjects: item.subjects ?? [],
               classes: item.classes ?? [],
               boards: item.boards ?? [],
               languages: item.languages ?? ['English'],
               arrangements: item.arrangements ?? [TeachingArrangement.HOME_VISIT],
               batchSizes: item.batchSizes ?? [BatchSize.SMALL_GROUP],
-              supportsSingleGenderBatch: false,
+              batchGenderMode: item.batchGenderMode,
+              supportsSingleGenderBatch: item.batchGenderMode ? item.batchGenderMode !== 'CO_ED' : false,
               areaLabel: item.areaLabel,
               lat: item.approxCoordinates.lat,
               lng: item.approxCoordinates.lng,
@@ -330,7 +347,10 @@ export class TutorCatalogService {
               ratingCount: item.ratingCount ?? 0,
               verified: item.verified,
               rankingScore: item.rankingScore ?? 0,
-              availableDays: [],
+              availableDays:
+                item.availableDays && item.availableDays.length > 0
+                  ? item.availableDays
+                  : (item.availableTimeSlots ?? []),
             };
           });
           // Live MongoDB results only — merge any just-submitted profile not yet returned by radius
