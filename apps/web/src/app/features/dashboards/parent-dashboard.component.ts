@@ -55,7 +55,7 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
     </section>
   `,
   styles: `
-    .page { padding: 32px 0; display: grid; gap: 20px; }
+    .page { padding-top: 32px; padding-bottom: 32px; display: grid; gap: 20px; }
     .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
     .table-wrap { overflow-x: auto; }
     .table { width: 100%; border-collapse: collapse; margin-top: 12px; }
