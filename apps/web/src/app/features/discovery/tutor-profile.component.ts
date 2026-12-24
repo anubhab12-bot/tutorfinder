@@ -8,6 +8,7 @@ import {
   TeachingArrangement,
   TutorCommitment,
   TutorOccupation,
+  UserRole,
 } from '@tutorfinder/contracts';
 import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
@@ -55,7 +56,21 @@ interface PublicTutorApiResponse {
   imports: [RouterLink, ReactiveFormsModule, StateBannerComponent, NearbyTutorsMapComponent, DatePipe],
   template: `
     <section class="wrap page">
-      @if (loading() && !tutor()) {
+      @if (restrictedForTutor()) {
+        <tf-state-banner
+          kind="error"
+          title="Access restricted"
+          message="As a tutor, you cannot view another tutor's personal details."
+        />
+        <p>
+          <a
+            [routerLink]="auth.user()?.tutorProfileId ? ['/tutor', auth.user()!.tutorProfileId!] : '/tutor/onboarding'"
+            class="btn btn-primary"
+          >
+            Go to My Tutor Profile
+          </a>
+        </p>
+      } @else if (loading() && !tutor()) {
         <tf-state-banner
           kind="loading"
           title="Loading tutor profile..."
@@ -235,7 +250,6 @@ interface PublicTutorApiResponse {
                 <div class="owner-actions">
                   <a routerLink="/messages" class="btn btn-primary full">Enquiries &amp; Admission Chat</a>
                   <a routerLink="/tutor/onboarding" class="btn btn-outline full">Edit Profile Details</a>
-                  <a routerLink="/find-tutors" class="btn btn-outline full">View in Tutor Directory</a>
                 </div>
               </div>
             } @else {
@@ -602,12 +616,13 @@ export class TutorProfileComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(ApiService);
-  private readonly auth = inject(AuthStore);
+  readonly auth = inject(AuthStore);
   private readonly catalog = inject(TutorCatalogService);
 
   readonly HOME_VISIT = TeachingArrangement.HOME_VISIT;
   readonly tutor = signal<TutorCard | null>(null);
   readonly loading = signal(false);
+  readonly restrictedForTutor = signal(false);
   readonly bioExpanded = signal(false);
   readonly submitted = signal(false);
   readonly sendingEnquiry = signal(false);
@@ -647,6 +662,10 @@ export class TutorProfileComponent {
 
   constructor() {
     const id = this.route.snapshot.paramMap.get('id') ?? '';
+    if (this.auth.user()?.role === UserRole.TUTOR && !this.isOwnProfile()) {
+      this.restrictedForTutor.set(true);
+      return;
+    }
     const local = this.catalog.getById(id);
     if (local) {
       this.applyTutor(local);
@@ -655,6 +674,16 @@ export class TutorProfileComponent {
     this.loading.set(true);
     this.api.get<PublicTutorApiResponse>(`/tutors/${id}`).subscribe({
       next: (doc) => {
+        if (
+          this.auth.user()?.role === UserRole.TUTOR &&
+          doc.userId &&
+          doc.userId !== this.auth.user()?.id
+        ) {
+          this.loading.set(false);
+          this.tutor.set(null);
+          this.restrictedForTutor.set(true);
+          return;
+        }
         this.loading.set(false);
         const initials = doc.displayName
           .split(/\s+/)
@@ -702,7 +731,13 @@ export class TutorProfileComponent {
         this.catalog.addApprovedTutor(mapped);
         this.applyTutor(mapped);
       },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        this.loading.set(false);
+        if (err?.status === 403) {
+          this.tutor.set(null);
+          this.restrictedForTutor.set(true);
+        }
+      },
     });
   }
 

@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { UserRole } from '@tutorfinder/contracts';
 import { AuthStore } from '../../core/services/auth.store';
 import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
 import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-map.component';
@@ -50,28 +51,51 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
           </div>
         </div>
 
-        <div class="hero-art card">
-          <div class="map-head">
-            <strong>{{ catalog.tutors().length }} tutors available nearby</strong>
-            <span class="pill">Live preview</span>
+        @if (isTutor()) {
+          <div class="hero-art card">
+            <div class="map-head">
+              <strong>Tutor workspace</strong>
+              <span class="pill">Privacy protected</span>
+            </div>
+            <p class="muted">
+              Other tutors' personal profiles are hidden for tutor accounts. Manage your own
+              profile, batch seat availability, and parent admission enquiries below.
+            </p>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+              <a
+                [routerLink]="auth.user()?.tutorProfileId ? ['/tutor', auth.user()!.tutorProfileId!] : '/tutor/onboarding'"
+                class="btn btn-primary"
+              >
+                My Tutor Profile
+              </a>
+              <a routerLink="/messages" class="btn btn-outline">Enquiries &amp; Chat</a>
+            </div>
           </div>
-          <tf-nearby-tutors-map
-            [centerLat]="catalog.centerCoords().lat"
-            [centerLng]="catalog.centerCoords().lng"
-            [radiusKm]="6"
-            [height]="290"
-            [tutors]="catalog.tutors()"
-            [selectedId]="selectedId()"
-            (tutorSelected)="selectedId.set($event)"
-            (centerChanged)="onMapCenterChanged($event)"
-          />
-          <p class="map-hint muted">
-            Tap anywhere on the map to gather tutors around that spot (mock preview data until teacher portal is live).
-          </p>
-        </div>
+        } @else {
+          <div class="hero-art card">
+            <div class="map-head">
+              <strong>{{ catalog.tutors().length }} tutors available nearby</strong>
+              <span class="pill">Live preview</span>
+            </div>
+            <tf-nearby-tutors-map
+              [centerLat]="catalog.centerCoords().lat"
+              [centerLng]="catalog.centerCoords().lng"
+              [radiusKm]="6"
+              [height]="290"
+              [tutors]="catalog.tutors()"
+              [selectedId]="selectedId()"
+              (tutorSelected)="selectedId.set($event)"
+              (centerChanged)="onMapCenterChanged($event)"
+            />
+            <p class="map-hint muted">
+              Tap anywhere on the map to gather tutors around that spot (mock preview data until teacher portal is live).
+            </p>
+          </div>
+        }
       </div>
     </section>
 
+    @if (!isTutor()) {
     <section class="wrap section">
       <div class="section-head">
         <div>
@@ -126,6 +150,7 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
         }
       </div>
     </section>
+    }
   `,
   styles: `
     .hero {
@@ -289,6 +314,10 @@ export class HomeComponent implements OnInit {
   private readonly router = inject(Router);
   readonly auth = inject(AuthStore);
   readonly catalog = inject(TutorCatalogService);
+
+  isTutor(): boolean {
+    return this.auth.user()?.role === UserRole.TUTOR;
+  }
 
   subject = '';
   classLevel = '';
