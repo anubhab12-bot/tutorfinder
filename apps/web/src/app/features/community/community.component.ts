@@ -295,6 +295,22 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
                       }
                     </p>
 
+                    <div class="react-row">
+                      @for (emoji of reactionOptions; track emoji) {
+                        <button
+                          type="button"
+                          class="react-btn"
+                          [class.active]="hasReacted(p, emoji)"
+                          (click)="toggleReaction(p.id, emoji)"
+                        >
+                          <span>{{ emoji }}</span>
+                          @if (reactionCount(p, emoji) > 0) {
+                            <span>{{ reactionCount(p, emoji) }}</span>
+                          }
+                        </button>
+                      }
+                    </div>
+
                     <div class="action-bar">
                       <button type="button" class="act-btn" (click)="toggleComments(p.id)">
                         {{ p.comments.length }} Replies
@@ -468,6 +484,10 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
     .post-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .post-body { margin: 0; font-size: 14px; line-height: 1.55; }
     .action-bar { display: flex; gap: 14px; }
+    .react-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+    .react-btn { border: 1px solid var(--line); background: var(--white); color: var(--muted); border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; transition: border-color 0.12s ease, background 0.12s ease; }
+    .react-btn:hover { border-color: var(--purple); color: var(--ink); }
+    .react-btn.active { background: var(--purple-soft); border-color: #c7d2fe; color: var(--purple); font-weight: 700; }
     .act-btn { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer; padding: 2px 0; }
     .act-btn:hover { color: var(--purple); }
     .comments-box { margin-top: 6px; border-left: 2px solid #d5d0ff; padding-left: 12px; display: grid; gap: 8px; }
@@ -506,6 +526,7 @@ export class CommunityComponent implements OnInit, OnDestroy {
 
   readonly TUTOR_ROLE = UserRole.TUTOR;
   readonly quickTokens = ['@everyone', '#Referral', '#Maths', '#CBSE', '#BatchOpen'];
+  readonly reactionOptions = ['👍', '❤️', '🎉', '👏', '💡'];
   readonly hashtagFilter = signal('');
   readonly pendingShareTutor = signal<{ id: string; name: string } | null>(null);
   readonly routeCommunityId = signal<string | null>(null);
@@ -860,5 +881,17 @@ export class CommunityComponent implements OnInit, OnDestroy {
 
   flagPost(id: string): void {
     this.store.flagPost(id);
+  }
+
+  toggleReaction(postId: string, emoji: string): void {
+    this.store.toggleReaction(postId, emoji);
+  }
+
+  reactionCount(post: CommunityPost, emoji: string): number {
+    return post.reactions?.[emoji] ?? 0;
+  }
+
+  hasReacted(post: CommunityPost, emoji: string): boolean {
+    return Boolean(post.userReactions?.includes(emoji));
   }
 }
