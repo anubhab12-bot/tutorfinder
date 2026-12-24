@@ -242,7 +242,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
                     <span class="score">Match {{ t.rankingScore }}/100</span>
                     @if (auth.user()?.role !== TUTOR_ROLE) {
                       <span class="masked-phone-pill" title="Number unlocks after confirmation or seat booking">
-                        🔒 {{ t.contactPhone || '+91 ••••••' }}
+                        {{ t.contactPhone || '+91 ••••••' }}
                       </span>
                     }
                   </div>
@@ -254,7 +254,9 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
                       aria-label="Chat with tutor"
                       (click)="$event.stopPropagation()"
                     >
-                      💬
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                      </svg>
                     </a>
                     <a
                       [routerLink]="auth.isAuthenticated() ? ['/tutor', t.id] : ['/login']"

@@ -69,7 +69,9 @@ interface RootCarryoverItem {
               aria-label="Chat"
               title="Enquiries & Chat"
             >
-              💬
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="nav-icon" aria-hidden="true">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
               @if (notifications.unreadChatCount() > 0) {
                 <span class="notif-badge">{{ notifications.unreadChatCount() }}</span>
               }
@@ -80,7 +82,10 @@ interface RootCarryoverItem {
               aria-label="Notifications"
               (click)="toggleNotifs()"
             >
-              🔔
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="nav-icon" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
               @if (notifications.unreadCount() > 0) {
                 <span class="notif-badge">{{ notifications.unreadCount() }}</span>
               }
@@ -100,7 +105,9 @@ interface RootCarryoverItem {
               aria-label="Chat"
               title="Enquiries & Chat"
             >
-              💬
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="nav-icon" aria-hidden="true">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
               @if (notifications.unreadChatCount() > 0) {
                 <span class="notif-badge">{{ notifications.unreadChatCount() }}</span>
               }
@@ -111,7 +118,10 @@ interface RootCarryoverItem {
               aria-label="Notifications"
               (click)="toggleNotifs()"
             >
-              🔔
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="nav-icon" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
               @if (notifications.unreadCount() > 0) {
                 <span class="notif-badge">{{ notifications.unreadCount() }}</span>
               }
@@ -309,7 +319,9 @@ interface RootCarryoverItem {
     .navright { display: flex; align-items: center; gap: 10px; }
     .user-pill { font-size: 12px; font-weight: 700; color: var(--purple); background: var(--purple-soft); padding: 7px 11px; border-radius: 20px; }
     .mobile-right-actions { display: none; align-items: center; gap: 8px; }
-    .notif-bell-btn { position: relative; border: 1px solid var(--line); background: var(--white); border-radius: 10px; width: 40px; height: 40px; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+    .notif-bell-btn { position: relative; border: 1px solid var(--line); background: var(--white); color: var(--ink); border-radius: 10px; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+    .notif-bell-btn:hover { border-color: var(--ink); background: var(--bg); }
+    .nav-icon { width: 18px; height: 18px; display: block; }
     .notif-badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #dc2626; color: #ffffff; font-size: 10px; font-weight: 800; display: grid; place-items: center; }
     .notif-panel-wrap { position: fixed; inset: 74px 0 auto 0; z-index: 40; pointer-events: none; }
     .notif-panel-host { display: flex; justify-content: flex-end; }
