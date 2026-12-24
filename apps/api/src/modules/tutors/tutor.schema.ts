@@ -80,6 +80,9 @@ export class TutorBatchEntry {
   @Prop({ required: true, trim: true, maxlength: 120 })
   batchName!: string;
 
+  @Prop({ default: '', trim: true, maxlength: 60 })
+  classLevel?: string;
+
   @Prop({ required: true, min: 1, max: 7, default: 2 })
   daysPerWeek!: number;
 

@@ -45,6 +45,7 @@ interface NearbyTutorsApiResponse {
 export interface TutorBatchView {
   batchId: string;
   batchName: string;
+  classLevel?: string;
   daysPerWeek: number;
   scheduleDays: string;
   bookingStartDate: string;
