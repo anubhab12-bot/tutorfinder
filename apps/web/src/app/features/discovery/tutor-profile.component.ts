@@ -1852,7 +1852,12 @@ export class TutorProfileComponent {
               : 'Schedule cleared.',
           );
         },
-        error: () => this.savingCarryoverSchedule.set(false),
+        error: (err: { error?: { message?: string } }) => {
+          this.savingCarryoverSchedule.set(false);
+          this.carryoverNotice.set(
+            err?.error?.message ?? 'Could not save schedule — backend may still be deploying. Try again in a minute.',
+          );
+        },
       });
   }
 
