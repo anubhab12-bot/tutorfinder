@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   NotFoundException,
   Param,
@@ -9,6 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CommunityCategory, UserRole } from '@tutorfinder/contracts';
@@ -21,8 +23,10 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { Request } from 'express';
 import { Model } from 'mongoose';
 import { AuthenticatedRequest, JwtAuthGuard } from '../auth/auth.guards';
+import { JwtPayload, verifyJwt } from '../auth/crypto.util';
 import {
   CommunityDocument,
   CommunityEntity,
@@ -105,7 +109,38 @@ export class CommunityController {
     private readonly postModel: Model<CommunityPostDocument>,
     @InjectModel(CommunityMessageEntity.name)
     private readonly messageModel: Model<CommunityMessageDocument>,
+    private readonly config: ConfigService,
   ) {}
+
+  private extractOptionalUser(req: Request): JwtPayload | null {
+    const authHeader = req.headers?.authorization;
+    const token =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : '';
+    if (!token) return null;
+    const secret =
+      this.config.get<string>('JWT_ACCESS_SECRET') ?? 'dev-only-access-secret';
+    const payload = verifyJwt(token, secret);
+    return payload && payload.type === 'access' ? payload : null;
+  }
+
+  private assertAudienceAccess(
+    communityAudience: 'GUARDIAN' | 'TUTOR' | undefined,
+    role?: string,
+  ): void {
+    const effective = communityAudience ?? 'GUARDIAN';
+    if (role === UserRole.TUTOR && effective !== 'TUTOR') {
+      throw new ForbiddenException(
+        'Tutors can only access Tutors communities.',
+      );
+    }
+    if (role === UserRole.PARENT && effective !== 'GUARDIAN') {
+      throw new ForbiddenException(
+        'Parents and students can only access Students & Guardians communities.',
+      );
+    }
+  }
 
   @Get('posts/all')
   @ApiOperation({ summary: 'List latest posts across all public communities' })
@@ -116,14 +151,22 @@ export class CommunityController {
   @Get()
   @ApiOperation({ summary: 'List communities with optional category and audience filter' })
   async list(
+    @Req() req: Request,
     @Query('category') category?: CommunityCategory,
     @Query('audience') audience?: 'GUARDIAN' | 'TUTOR',
   ) {
+    const caller = this.extractOptionalUser(req);
+    const effectiveAudience =
+      caller?.role === UserRole.TUTOR
+        ? 'TUTOR'
+        : caller?.role === UserRole.PARENT
+          ? 'GUARDIAN'
+          : audience;
     const filter: Record<string, unknown> = { isPublic: true };
     if (category) filter.category = category;
-    if (audience === 'TUTOR') {
+    if (effectiveAudience === 'TUTOR') {
       filter.audience = 'TUTOR';
-    } else if (audience === 'GUARDIAN') {
+    } else if (effectiveAudience === 'GUARDIAN') {
       filter.$or = [{ audience: 'GUARDIAN' }, { audience: { $exists: false } }];
     }
     const docs = await this.communityModel
@@ -153,8 +196,11 @@ export class CommunityController {
     @Body() dto: CreateCommunityDto,
   ) {
     const audience =
-      dto.audience ??
-      (req.user?.role === UserRole.TUTOR ? 'TUTOR' : 'GUARDIAN');
+      req.user?.role === UserRole.TUTOR
+        ? 'TUTOR'
+        : req.user?.role === UserRole.PARENT
+          ? 'GUARDIAN'
+          : (dto.audience ?? 'GUARDIAN');
     return this.communityModel.create({
       name: dto.name.trim(),
       category: dto.category,
@@ -171,8 +217,11 @@ export class CommunityController {
   @Post(':id/join')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Join a guardian community' })
+  @ApiOperation({ summary: 'Join a community' })
   async join(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const existing = await this.communityModel.findById(id).lean();
+    if (!existing) throw new NotFoundException('Community not found.');
+    this.assertAudienceAccess(existing.audience, req.user?.role);
     const doc = await this.communityModel.findByIdAndUpdate(
       id,
       { $addToSet: { memberUserIds: req.user!.sub } },
@@ -184,7 +233,11 @@ export class CommunityController {
 
   @Get(':id/posts')
   @ApiOperation({ summary: 'List discussion posts in a community' })
-  listPosts(@Param('id') id: string) {
+  async listPosts(@Req() req: Request, @Param('id') id: string) {
+    const community = await this.communityModel.findById(id).lean();
+    if (!community) throw new NotFoundException('Community not found.');
+    const caller = this.extractOptionalUser(req);
+    this.assertAudienceAccess(community.audience, caller?.role);
     return this.postModel
       .find({ communityId: id })
       .sort({ createdAt: -1 })
@@ -203,6 +256,7 @@ export class CommunityController {
   ) {
     const community = await this.communityModel.findById(id).lean();
     if (!community) throw new NotFoundException('Community not found.');
+    this.assertAudienceAccess(community.audience, req.user?.role);
     return this.postModel.create({
       communityId: id,
       authorUserId: req.user!.sub,
@@ -214,7 +268,11 @@ export class CommunityController {
 
   @Get(':id/messages')
   @ApiOperation({ summary: 'List group chat messages in a community' })
-  listMessages(@Param('id') id: string) {
+  async listMessages(@Req() req: Request, @Param('id') id: string) {
+    const community = await this.communityModel.findById(id).lean();
+    if (!community) throw new NotFoundException('Community not found.');
+    const caller = this.extractOptionalUser(req);
+    this.assertAudienceAccess(community.audience, caller?.role);
     return this.messageModel
       .find({ communityId: id })
       .sort({ createdAt: 1 })

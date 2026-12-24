@@ -4,46 +4,12 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CommunityCategory, UserRole } from '@tutorfinder/contracts';
 import { AuthStore } from '../../core/services/auth.store';
 import { CommunityChatService } from '../../core/services/community-chat.service';
-import { CommunityStore } from '../../core/services/community.store';
-
-interface CommunityItem {
-  id: string;
-  name: string;
-  category: CommunityCategory;
-  schoolName: string;
-  locality: string;
-  description: string;
-  memberCount: number;
-  joined: boolean;
-}
-
-interface PostComment {
-  id: string;
-  authorName: string;
-  body: string;
-  createdAt: string;
-}
-
-interface CommunityPost {
-  id: string;
-  communityId: string;
-  authorName: string;
-  postType: 'REFERRAL' | 'DISCUSSION' | 'QUESTION' | 'FEEDBACK';
-  body: string;
-  createdAt: string;
-  score: number;
-  userVote: -1 | 0 | 1;
-  comments: PostComment[];
-  flagged: boolean;
-}
-
-interface ChatMessage {
-  id: string;
-  communityId: string;
-  senderName: string;
-  text: string;
-  time: string;
-}
+import {
+  ChatMessage,
+  CommunityItem,
+  CommunityPost,
+  CommunityStore,
+} from '../../core/services/community.store';
 
 @Component({
   selector: 'tf-community',
@@ -56,11 +22,11 @@ interface ChatMessage {
         <div class="page-head">
           <div>
             <h1>
-              {{ audienceTab() === 'TUTOR' ? 'Tutors Community' : 'Students & Guardians Community' }}
+              {{ activeAudience() === 'TUTOR' ? 'Tutors Community' : 'Students & Guardians Community' }}
             </h1>
             <p class="muted">
               {{
-                audienceTab() === 'TUTOR'
+                activeAudience() === 'TUTOR'
                   ? 'Peer space for educators to discuss pedagogy, batch management, and curriculum.'
                   : 'Browse school tutor groups, join referral circles, and open any community page.'
               }}
@@ -71,31 +37,33 @@ interface ChatMessage {
           </button>
         </div>
 
-        <div class="space-switcher" role="tablist" aria-label="Community space">
-          <button
-            type="button"
-            class="space-btn"
-            [class.active]="audienceTab() === 'GUARDIAN'"
-            (click)="setAudienceTab('GUARDIAN')"
-          >
-            <strong>Students &amp; Guardians</strong>
-            <span>School groups, referrals &amp; parent circles</span>
-          </button>
-          <button
-            type="button"
-            class="space-btn"
-            [class.active]="audienceTab() === 'TUTOR'"
-            (click)="setAudienceTab('TUTOR')"
-          >
-            <strong>Tutors Community</strong>
-            <span>Pedagogy, batch sizing &amp; educator peer lounge</span>
-          </button>
-        </div>
+        @if (!auth.isAuthenticated()) {
+          <div class="space-switcher" role="tablist" aria-label="Community space">
+            <button
+              type="button"
+              class="space-btn"
+              [class.active]="activeAudience() === 'GUARDIAN'"
+              (click)="setAudienceTab('GUARDIAN')"
+            >
+              <strong>Students &amp; Guardians</strong>
+              <span>School groups, referrals &amp; parent circles</span>
+            </button>
+            <button
+              type="button"
+              class="space-btn"
+              [class.active]="activeAudience() === 'TUTOR'"
+              (click)="setAudienceTab('TUTOR')"
+            >
+              <strong>Tutors Community</strong>
+              <span>Pedagogy, batch sizing &amp; educator peer lounge</span>
+            </button>
+          </div>
+        }
 
         <div class="privacy-note">
-          <strong>{{ audienceTab() === 'TUTOR' ? 'Educator guideline:' : 'Child safety rule:' }}</strong>
+          <strong>{{ activeAudience() === 'TUTOR' ? 'Educator guideline:' : 'Child safety rule:' }}</strong>
           {{
-            audienceTab() === 'TUTOR'
+            activeAudience() === 'TUTOR'
               ? 'Keep student and parent details confidential—never post personal contact numbers or student names.'
               : "Never share a child's full name, phone number, photo, or exact home address in public community pages."
           }}
@@ -185,6 +153,16 @@ interface ChatMessage {
             </article>
           }
         </div>
+      } @else if (activeCommunity() && !canAccessCommunity(activeCommunity()!)) {
+        <a routerLink="/community" class="back-link">← Back to My Community</a>
+        <div class="privacy-note">
+          <strong>Access restricted:</strong>
+          {{
+            auth.user()?.role === TUTOR_ROLE
+              ? 'Students & Guardians communities are only accessible to parent and student accounts.'
+              : 'Tutors communities are only accessible to registered tutor accounts.'
+          }}
+        </div>
       } @else if (activeCommunity()) {
         <!-- DEDICATED FULL-PAGE COMMUNITY VIEW (NO BUBBLES) -->
         <a routerLink="/community" class="back-link">← All Communities</a>
@@ -235,7 +213,7 @@ interface ChatMessage {
             <form [formGroup]="postForm" (ngSubmit)="submitPost()" class="post-form">
               <div class="post-form-top">
                 <select formControlName="postType" class="field post-type-select">
-                  <option value="REFERRAL">{{ audienceTab() === 'TUTOR' ? 'Resource Share' : 'Tutor Referral' }}</option>
+                  <option value="REFERRAL">{{ activeAudience() === 'TUTOR' ? 'Resource Share' : 'Tutor Referral' }}</option>
                   <option value="DISCUSSION">Discussion</option>
                   <option value="QUESTION">Question</option>
                   <option value="FEEDBACK">Feedback</option>
@@ -431,16 +409,21 @@ interface ChatMessage {
 })
 export class CommunityComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
-  private readonly auth = inject(AuthStore);
+  readonly auth = inject(AuthStore);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly chat = inject(CommunityChatService);
   readonly store = inject(CommunityStore);
 
+  readonly TUTOR_ROLE = UserRole.TUTOR;
   readonly routeCommunityId = signal<string | null>(null);
-  readonly audienceTab = signal<'GUARDIAN' | 'TUTOR'>(
-    this.auth.user()?.role === UserRole.TUTOR ? 'TUTOR' : 'GUARDIAN',
-  );
+  readonly audienceTab = signal<'GUARDIAN' | 'TUTOR'>('GUARDIAN');
+  readonly activeAudience = computed<'GUARDIAN' | 'TUTOR'>(() => {
+    const role = this.auth.user()?.role;
+    if (role === UserRole.TUTOR) return 'TUTOR';
+    if (role === UserRole.PARENT) return 'GUARDIAN';
+    return this.audienceTab();
+  });
   readonly showCreate = signal(false);
   readonly searchQuery = signal('');
   readonly categoryFilter = signal('');
@@ -486,6 +469,7 @@ export class CommunityComponent implements OnInit, OnDestroy {
       id: 'comm-1',
       name: 'Class 10 Board Prep Parents',
       category: CommunityCategory.SCHOOL_GROUP,
+      audience: 'GUARDIAN',
       schoolName: 'CBSE & ICSE Schools',
       locality: 'Your area',
       description: 'Permanent guardian group for referring vetted Maths, Physics, and Chemistry tutors.',
@@ -496,6 +480,7 @@ export class CommunityComponent implements OnInit, OnDestroy {
       id: 'comm-2',
       name: 'Same-Gender Batch Referral Circle',
       category: CommunityCategory.TUTOR_REFERRAL,
+      audience: 'GUARDIAN',
       schoolName: '',
       locality: 'Local neighborhoods',
       description: 'Parents sharing verified tutors who offer dedicated girls-only and boys-only batches.',
@@ -506,6 +491,7 @@ export class CommunityComponent implements OnInit, OnDestroy {
       id: 'comm-3',
       name: 'Primary Foundation (Class 1–5)',
       category: CommunityCategory.LOCALITY_CIRCLE,
+      audience: 'GUARDIAN',
       schoolName: '',
       locality: 'All nearby blocks',
       description: 'Discuss gentle, patient tutors for early reading, English grammar, and basic maths.',
@@ -580,7 +566,7 @@ export class CommunityComponent implements OnInit, OnDestroy {
 
   readonly filteredCommunities = computed(() => {
     const q = this.searchQuery().trim().toLowerCase();
-    const audience = this.audienceTab();
+    const audience = this.activeAudience();
     return this.store.communities().filter((g) => {
       if (g.audience !== audience) return false;
       if (this.categoryFilter() && g.category !== this.categoryFilter()) return false;
@@ -592,6 +578,13 @@ export class CommunityComponent implements OnInit, OnDestroy {
       );
     });
   });
+
+  canAccessCommunity(c: CommunityItem): boolean {
+    const role = this.auth.user()?.role;
+    if (role === UserRole.TUTOR) return c.audience === 'TUTOR';
+    if (role === UserRole.PARENT) return c.audience === 'GUARDIAN';
+    return true;
+  }
 
   setAudienceTab(tab: 'GUARDIAN' | 'TUTOR'): void {
     this.audienceTab.set(tab);
@@ -653,7 +646,7 @@ export class CommunityComponent implements OnInit, OnDestroy {
     this.store.addCommunity({
       id,
       ...v,
-      audience: this.audienceTab(),
+      audience: this.activeAudience(),
       memberCount: 1,
       joined: true,
     });
