@@ -128,25 +128,25 @@ interface TutorMetricsApiResponse {
                     </p>
                   }
                   @if (!isPeerTutorView()) {
-                    <div class="contact-release-row">
+                    <p class="muted loc-line">
                       @if (t.contactPhoneUnlocked && t.contactPhone) {
-                        <a [href]="'tel:' + t.contactPhone" class="phone-badge unlocked">
-                          📞 {{ t.contactPhone }} · Unlocked ✓
+                        <a [href]="'tel:' + t.contactPhone" class="phone-link">
+                          {{ t.contactPhone }} · Unlocked
                         </a>
                       } @else {
-                        <span class="phone-badge locked">
-                          🔒 {{ t.contactPhone || '+91 •••••• ••••' }} · Unlocks after confirmation or seat booking
+                        <span>
+                          {{ t.contactPhone || '+91 •••••• ••••' }} (unlocks after confirmation or seat booking)
                         </span>
                       }
-                    </div>
+                    </p>
                   }
                   <div class="share-actions">
                     <a
                       [routerLink]="auth.isAuthenticated() ? ['/messages'] : ['/login']"
-                      class="btn btn-outline share-btn chat-icon-btn"
+                      class="btn btn-outline share-btn"
                       title="Open Chat"
                     >
-                      💬 Chat
+                      Chat
                     </a>
                     <button type="button" class="btn btn-outline share-btn" (click)="copyProfileLink(t)">
                       {{ linkCopied() ? 'Link Copied' : 'Copy Profile Link' }}
@@ -155,7 +155,7 @@ interface TutorMetricsApiResponse {
                       [href]="whatsappShareUrl(t)"
                       target="_blank"
                       rel="noopener noreferrer"
-                      class="btn btn-outline share-btn whatsapp-share-btn"
+                      class="btn btn-outline share-btn"
                     >
                       Share via WhatsApp
                     </a>
@@ -1058,14 +1058,8 @@ interface TutorMetricsApiResponse {
     .name-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .name-line h1 { font-size: 28px; margin: 0; }
     .share-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-    .contact-release-row { margin-top: 8px; }
-    .phone-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px; }
-    .phone-badge.locked { background: #f3f4f6; color: var(--muted); border: 1px solid var(--line); }
-    .phone-badge.unlocked { background: var(--green-soft); color: var(--green); border: 1px solid #a7f3d0; }
-    .chat-icon-btn { border-color: #c7d2fe; background: #eef2ff; color: var(--purple); }
+    .phone-link { color: var(--green); font-weight: 700; }
     .share-btn { padding: 7px 14px; font-size: 12px; }
-    .whatsapp-share-btn { border-color: #bbf7d0; background: #f0fdf4; color: #15803d; }
-    .whatsapp-share-btn:hover { background: #dcfce7; border-color: #86efac; }
     .share-direct-box { display: grid; gap: 8px; margin-top: 10px; max-width: 440px; }
     .share-select { width: 100%; padding: 7px 10px; font-size: 12px; }
     .share-note-input { width: 100%; padding: 8px 10px; font-size: 12px; }
