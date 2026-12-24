@@ -82,7 +82,28 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
         </div>
       }
 
-      <div class="filter-drawer" [class.open]="filtersOpen()">
+      <div
+        class="filter-drawer"
+        [class.open]="filtersOpen()"
+        (click)="filtersOpen.set(false)"
+      >
+        <div class="filter-popup-card" (click)="$event.stopPropagation()">
+          <div class="filter-popup-head">
+            <div>
+              <strong>Filter Tutors</strong>
+              @if (activeFilterCount()) {
+                <span class="filter-count-pill">{{ activeFilterCount() }} active</span>
+              }
+            </div>
+            <button
+              type="button"
+              class="filter-close-btn"
+              aria-label="Close filters"
+              (click)="filtersOpen.set(false)"
+            >
+              ✕
+            </button>
+          </div>
       <div class="filters card">
         <label>
           <span>Subject</span>
@@ -153,6 +174,19 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
           </span>
         </label>
       </div>
+          <div class="filter-popup-foot">
+            <button type="button" class="btn btn-outline" (click)="resetFilters()">
+              Reset
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              (click)="filtersOpen.set(false)"
+            >
+              Show {{ filteredTutors().length }} tutors
+            </button>
+          </div>
+        </div>
       </div>
 
       <div class="split-layout">
@@ -398,6 +432,9 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .map-sub { margin: 2px 0 0; font-size: 12px; }
     .mobile-toggle { display: none; gap: 8px; }
     .filter-toggle-btn { display: none; }
+    .filter-popup-head, .filter-popup-foot { display: none; }
+    .filter-count-pill { font-size: 11px; font-weight: 700; background: var(--purple-soft); color: var(--purple); padding: 2px 8px; border-radius: 999px; margin-left: 8px; }
+    .filter-close-btn { border: 1px solid var(--line); background: var(--white); color: var(--ink); width: 32px; height: 32px; border-radius: 999px; font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
     .pagination { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; flex-wrap: wrap; }
     .page-nums { display: flex; gap: 6px; flex-wrap: wrap; }
     .page-num { min-width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--white); color: var(--ink); font-weight: 700; cursor: pointer; }
@@ -413,8 +450,53 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     }
     @media (max-width: 768px) {
       .filter-toggle-btn { display: inline-flex; }
-      .filter-drawer { display: none; margin-bottom: 16px; }
-      .filter-drawer.open { display: block; }
+      .filter-drawer { display: none; }
+      .filter-drawer.open {
+        display: flex;
+        position: fixed;
+        inset: 0;
+        z-index: 1200;
+        background: rgba(15, 23, 42, 0.48);
+        backdrop-filter: blur(2px);
+        align-items: flex-end;
+        justify-content: center;
+        padding: 16px;
+      }
+      .filter-popup-card {
+        width: 100%;
+        max-width: 520px;
+        max-height: 84vh;
+        overflow-y: auto;
+        background: var(--white);
+        border-radius: 18px;
+        padding: 18px;
+        box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22);
+        display: grid;
+        gap: 12px;
+      }
+      .filter-popup-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--line);
+      }
+      .filter-popup-foot {
+        display: grid;
+        grid-template-columns: 1fr 1.6fr;
+        gap: 10px;
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
+      }
+      .filter-popup-card .filters {
+        box-shadow: none;
+        border: 0;
+        padding: 0;
+        margin-bottom: 0;
+      }
+      .filter-popup-card .coed-bar {
+        margin: 4px 0 0;
+      }
     }
     @media (max-width: 540px) {
       .page { padding-top: 18px; padding-bottom: 40px; }
@@ -513,6 +595,17 @@ export class FindTutorsComponent implements OnInit {
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  }
+
+  resetFilters(): void {
+    this.subject.set('');
+    this.classLevel.set('');
+    this.batchSize.set('');
+    this.priceBand.set('');
+    this.distanceBand.set('');
+    this.arrangement.set('');
+    this.sameGenderOnly.set(false);
+    this.currentPage.set(1);
   }
   readonly activeFilterCount = computed(() => {
     let n = 0;
