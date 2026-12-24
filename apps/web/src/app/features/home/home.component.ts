@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { UserRole } from '@tutorfinder/contracts';
 import { AuthStore } from '../../core/services/auth.store';
+import { GeocodingService } from '../../core/services/geocoding.service';
 import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
 import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-map.component';
 
@@ -345,6 +346,7 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
 })
 export class HomeComponent implements OnInit {
   private readonly router = inject(Router);
+  private readonly geocoding = inject(GeocodingService);
   readonly auth = inject(AuthStore);
   readonly catalog = inject(TutorCatalogService);
   readonly Math = Math;
@@ -372,7 +374,7 @@ export class HomeComponent implements OnInit {
 
   locateMe(): void {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      this.locationLabel.set('Tap the map to pick your area');
+      void this.applyPincodeFallback();
       return;
     }
     navigator.geolocation.getCurrentPosition(
@@ -385,10 +387,37 @@ export class HomeComponent implements OnInit {
         this.locationLabel.set(`Showing tutors around you (${lat.toFixed(3)}, ${lng.toFixed(3)})`);
       },
       () => {
-        this.locationLabel.set('Location blocked · Tap the map to choose any area');
+        void this.applyPincodeFallback();
       },
       { enableHighAccuracy: true, timeout: 8000 },
     );
+  }
+
+  private async applyPincodeFallback(): Promise<void> {
+    const saved = this.auth.user();
+    if (saved?.pincode) {
+      const geocoding = this.geocoding;
+      const hit = await geocoding.geocodePincode(
+        saved.pincode,
+        saved.city,
+        saved.state,
+      );
+      if (hit && !this.located()) {
+        this.catalog.setSearchCenter(hit.lat, hit.lng);
+        this.located.set(true);
+        this.locationLabel.set(
+          `Showing tutors near pincode ${saved.pincode} · Allow location for GPS`,
+        );
+        return;
+      }
+    }
+    if (saved?.defaultLat != null && saved?.defaultLng != null && !this.located()) {
+      this.catalog.setSearchCenter(saved.defaultLat, saved.defaultLng);
+      this.located.set(true);
+      this.locationLabel.set(saved.locality || 'Showing tutors near your saved area');
+      return;
+    }
+    this.locationLabel.set('Location blocked · Tap the map to choose any area');
   }
 
   onMapCenterChanged(coords: { lat: number; lng: number }): void {
