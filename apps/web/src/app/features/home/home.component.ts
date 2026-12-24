@@ -195,23 +195,27 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
     .searchbox {
       margin-top: 24px;
       background: var(--white);
-      padding: 10px;
+      padding: 8px 10px;
       border: 1px solid var(--line);
-      border-radius: 16px;
+      border-radius: 14px;
       box-shadow: var(--shadow);
       display: flex;
+      align-items: center;
       gap: 10px;
       width: 100%;
-      max-width: 560px;
+      max-width: 580px;
     }
     .searchfield {
-      flex: 1;
+      flex: 1 1 0;
       min-width: 0;
       padding: 6px 10px;
       border-right: 1px solid var(--line);
       display: flex;
       flex-direction: column;
       gap: 4px;
+    }
+    .searchfield:last-of-type {
+      border-right: 0;
     }
     .searchfield small {
       color: var(--muted);
@@ -225,6 +229,14 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
       font-weight: 600;
       outline: none;
       width: 100%;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .searchbox .btn-primary {
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .loc-row {
       margin-top: 14px;
@@ -317,8 +329,9 @@ import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-
     .muted { color: var(--muted); }
     @media (max-width: 900px) {
       .hero-grid, .cards { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-      .searchbox { flex-direction: column; }
+      .searchbox { flex-direction: column; align-items: stretch; }
       .searchfield { border-right: 0; border-bottom: 1px solid var(--line); }
+      .searchfield:last-of-type { border-bottom: 0; }
     }
     @media (max-width: 600px) {
       .hero { padding: 28px 0 28px; }
