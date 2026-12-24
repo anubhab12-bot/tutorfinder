@@ -53,7 +53,7 @@ class CreateEnquiryDto {
   arrangement!: TeachingArrangement;
 
   @IsString()
-  @MinLength(5)
+  @MinLength(2)
   @MaxLength(1000)
   message!: string;
 }
