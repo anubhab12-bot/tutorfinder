@@ -510,7 +510,26 @@ export class TutorOnboardingComponent {
     }
 
     const reader = new FileReader();
-    reader.onload = () => this.photoPreview.set(String(reader.result));
+    reader.onload = () => {
+      const dataUrl = String(reader.result);
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 320;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          this.photoPreview.set(canvas.toDataURL('image/jpeg', 0.82));
+        } else {
+          this.photoPreview.set(dataUrl);
+        }
+      };
+      img.onerror = () => this.photoPreview.set(dataUrl);
+      img.src = dataUrl;
+    };
     reader.readAsDataURL(file);
   }
 
@@ -621,6 +640,7 @@ export class TutorOnboardingComponent {
       this.catalog.addApprovedTutor({
         id,
         initials: initials || 'NT',
+        profilePhotoUrl: this.photoPreview() ?? undefined,
         displayName: name,
         bio: v.bio.trim() || `Verified tutor offering ${v.subjects} for ${v.classes}.`,
         qualifications: [v.qualification.trim()].filter(Boolean),
@@ -671,6 +691,7 @@ export class TutorOnboardingComponent {
     this.api
       .post<{ _id?: string; id?: string }>('/tutors/profile', {
         displayName: name,
+        profilePhotoUrl: this.photoPreview() ?? undefined,
         bio: v.bio.trim() || `Verified tutor offering ${v.subjects} for ${v.classes}.`,
         schooling: v.schooling.trim(),
         qualifications: [v.qualification.trim()].filter(Boolean),

@@ -71,7 +71,7 @@ export class TutorProfileEntity {
   @Prop({ default: '', trim: true, maxlength: 120 })
   customJobTitle!: string;
 
-  @Prop({ default: '', trim: true, maxlength: 500 })
+  @Prop({ default: '', trim: true, maxlength: 500000 })
   profilePhotoUrl!: string;
 
   @Prop({ default: 0, min: 0, max: 60 })
