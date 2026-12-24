@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
@@ -736,7 +737,7 @@ interface TutorMetricsApiResponse {
                                   type="button"
                                   class="release-btn"
                                   [disabled]="releasingSeat() === s.seatNumber"
-                                  (click)="releaseSeat(b.batchId, s.seatNumber)"
+                                  (click)="requestReleaseSeat(b.batchId, b.batchName, s.seatNumber, s.studentName)"
                                 >
                                   {{ releasingSeat() === s.seatNumber ? '...' : 'Release' }}
                                 </button>
@@ -835,6 +836,43 @@ interface TutorMetricsApiResponse {
               </div>
             </article>
           </aside>
+        </div>
+      }
+
+      @if (pendingRelease(); as rel) {
+        <div
+          class="confirm-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="release-dialog-title"
+          (click)="pendingRelease.set(null)"
+        >
+          <div class="confirm-card" (click)="$event.stopPropagation()">
+            <h3 id="release-dialog-title">Release Seat S{{ rel.seatNumber }}?</h3>
+            <p class="muted small">
+              Do you want to release <strong>Seat S{{ rel.seatNumber }}</strong> booked by
+              <strong>{{ rel.studentName }}</strong> in <strong>{{ rel.batchName }}</strong>?
+              This will free the seat and notify the parent and waitlisted students.
+            </p>
+            <div class="confirm-actions">
+              <button
+                type="button"
+                class="btn btn-outline"
+                [disabled]="releasingSeat() !== null"
+                (click)="pendingRelease.set(null)"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="btn btn-danger"
+                [disabled]="releasingSeat() !== null"
+                (click)="confirmReleaseSeat()"
+              >
+                {{ releasingSeat() !== null ? 'Releasing...' : 'Yes, Release Seat' }}
+              </button>
+            </div>
+          </div>
         </div>
       }
     </section>
@@ -945,6 +983,12 @@ interface TutorMetricsApiResponse {
     .roster-head { display: flex; justify-content: space-between; align-items: center; }
     .roster-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; background: var(--white); border: 1px solid var(--line); border-radius: 8px; }
     .release-btn { border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .confirm-backdrop { position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); display: grid; place-items: center; padding: 16px; }
+    .confirm-card { width: 100%; max-width: 420px; background: var(--white); border-radius: 16px; padding: 20px; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22); display: grid; gap: 12px; border: 1px solid var(--line); }
+    .confirm-card h3 { margin: 0; font-size: 18px; }
+    .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+    .btn-danger { background: #dc2626; color: #ffffff; border: 0; }
+    .btn-danger:hover { background: #b91c1c; }
     .announce-form { display: flex; gap: 8px; flex-wrap: wrap; }
     .announce-form .field { flex: 1; min-width: 160px; padding: 8px 10px; font-size: 12px; }
     .owner-actions { display: grid; gap: 8px; margin-top: 4px; }
@@ -1012,6 +1056,12 @@ export class TutorProfileComponent {
   readonly metrics = signal<TutorMetricsApiResponse | null>(null);
   readonly togglingAccepting = signal(false);
   readonly releasingSeat = signal<number | null>(null);
+  readonly pendingRelease = signal<{
+    batchId: string;
+    batchName: string;
+    seatNumber: number;
+    studentName: string;
+  } | null>(null);
   readonly batchNoticeText = signal('');
   readonly sendingNotice = signal(false);
   readonly noticeStatus = signal('');
@@ -1052,10 +1102,10 @@ export class TutorProfileComponent {
     if (!t || !v) return null;
     return this.catalog.haversineKm(v.lat, v.lng, t.lat, t.lng);
   });
+  readonly routeId = signal(this.route.snapshot.paramMap.get('id') ?? '');
   readonly isOwnProfile = computed(() => {
     const user = this.auth.user();
-    const id = this.route.snapshot.paramMap.get('id') ?? '';
-    return Boolean(user && user.tutorProfileId === id);
+    return Boolean(user && user.tutorProfileId === this.routeId());
   });
   readonly isPeerTutorView = computed(
     () => this.auth.user()?.role === UserRole.TUTOR && !this.isOwnProfile(),
@@ -1080,10 +1130,28 @@ export class TutorProfileComponent {
   });
 
   constructor() {
-    const id = this.route.snapshot.paramMap.get('id') ?? '';
+    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
+      const id = params.get('id') ?? '';
+      this.routeId.set(id);
+      this.restrictedForTutor.set(false);
+      this.selectedBatchId.set(null);
+      this.selectedSeat.set(null);
+      this.pendingRelease.set(null);
+      this.bookingMessage.set('');
+      this.bookingError.set('');
+      this.loadTutorById(id);
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+  }
+
+  private loadTutorById(id: string): void {
     const local = this.catalog.getById(id);
     if (local && !this.isPeerTutorView()) {
       this.applyTutor(local);
+    } else {
+      this.tutor.set(null);
     }
     if (!id) return;
     this.loading.set(true);
@@ -1464,20 +1532,37 @@ export class TutorProfileComponent {
       });
   }
 
-  releaseSeat(batchId: string, seatNumber: number): void {
+  requestReleaseSeat(
+    batchId: string,
+    batchName: string,
+    seatNumber: number,
+    studentName: string,
+  ): void {
+    if (this.releasingSeat() !== null) return;
+    this.pendingRelease.set({ batchId, batchName, seatNumber, studentName });
+  }
+
+  confirmReleaseSeat(): void {
+    const rel = this.pendingRelease();
     const t = this.tutor();
-    if (!t || this.releasingSeat() !== null) return;
-    this.releasingSeat.set(seatNumber);
+    if (!rel || !t || this.releasingSeat() !== null) return;
+    this.releasingSeat.set(rel.seatNumber);
     this.api
-      .delete<TutorBatchView[]>(`/tutors/batches/${batchId}/seats/${seatNumber}`)
+      .delete<TutorBatchView[]>(
+        `/tutors/batches/${rel.batchId}/seats/${rel.seatNumber}`,
+      )
       .subscribe({
         next: (batches) => {
           this.releasingSeat.set(null);
+          this.pendingRelease.set(null);
           this.tutor.set({ ...t, batches });
           this.loadMetrics();
-          this.bookingMessage.set(`Seat S${seatNumber} released.`);
+          this.bookingMessage.set(`Seat S${rel.seatNumber} released.`);
         },
-        error: () => this.releasingSeat.set(null),
+        error: () => {
+          this.releasingSeat.set(null);
+          this.pendingRelease.set(null);
+        },
       });
   }
 
