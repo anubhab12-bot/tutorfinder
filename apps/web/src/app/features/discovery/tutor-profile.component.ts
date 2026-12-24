@@ -1304,6 +1304,43 @@ interface TutorMetricsApiResponse {
           </div>
         </div>
       }
+
+      @if (pendingBookSeat(); as bs) {
+        <div
+          class="confirm-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="book-seat-dialog-title"
+          (click)="pendingBookSeat.set(null)"
+        >
+          <div class="confirm-card" (click)="$event.stopPropagation()">
+            <h3 id="book-seat-dialog-title">Confirm Seat Booking?</h3>
+            <p class="muted small">
+              Are you sure you want to confirm and book
+              <strong>Seat S{{ bs.seatNumber }}</strong> in
+              <strong>{{ bs.batchName }}</strong>?
+            </p>
+            <div class="confirm-actions">
+              <button
+                type="button"
+                class="btn btn-outline"
+                [disabled]="bookingSeat()"
+                (click)="pendingBookSeat.set(null)"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary"
+                [disabled]="bookingSeat()"
+                (click)="executeSeatBooking()"
+              >
+                {{ bookingSeat() ? 'Confirming...' : 'Yes, Confirm' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </section>
   `,
   styles: `
@@ -1531,6 +1568,11 @@ export class TutorProfileComponent {
   readonly selectedSeat = signal<number | null>(null);
   readonly studentName = signal('');
   readonly bookingSeat = signal(false);
+  readonly pendingBookSeat = signal<{
+    batchId: string;
+    batchName: string;
+    seatNumber: number;
+  } | null>(null);
   readonly bookingMessage = signal('');
   readonly bookingError = signal('');
   readonly showBatchEditor = signal(false);
@@ -2018,25 +2060,38 @@ export class TutorProfileComponent {
       this.bookingError.set('Please sign in as a Parent / Guardian to book a seat.');
       return;
     }
+    const batch = t.batches?.find((b) => b.batchId === batchId);
+    this.pendingBookSeat.set({
+      batchId,
+      batchName: batch?.batchName ?? 'Tuition Batch',
+      seatNumber,
+    });
+  }
+
+  executeSeatBooking(): void {
+    const t = this.tutor();
+    const bs = this.pendingBookSeat();
+    if (!t || !bs || this.bookingSeat()) return;
     this.bookingSeat.set(true);
     this.bookingError.set('');
     this.bookingMessage.set('');
     this.api
       .post<{ bookedSeatNumber: number; batches: TutorBatchView[] }>(
-        `/tutors/${t.id}/batches/${batchId}/book`,
+        `/tutors/${t.id}/batches/${bs.batchId}/book`,
         {
-          seatNumber,
+          seatNumber: bs.seatNumber,
           studentName: this.studentName().trim() || undefined,
         },
       )
       .subscribe({
         next: (res) => {
           this.bookingSeat.set(false);
+          this.pendingBookSeat.set(null);
           this.selectedSeat.set(null);
           this.studentName.set('');
           this.tutor.set({ ...t, batches: res.batches });
           this.bookingMessage.set(
-            `Seat S${res.bookedSeatNumber} booked! Please join from the tuition start date.`,
+            `Seat S${res.bookedSeatNumber} confirmed! Please join from the tuition start date.`,
           );
           if (this.isOwnProfile()) {
             this.loadMetrics();
@@ -2045,6 +2100,7 @@ export class TutorProfileComponent {
         },
         error: (err: { error?: { message?: string | string[] } }) => {
           this.bookingSeat.set(false);
+          this.pendingBookSeat.set(null);
           const msg = err?.error?.message;
           this.bookingError.set(
             Array.isArray(msg) ? msg.join(', ') : (msg ?? 'Could not book seat.'),
