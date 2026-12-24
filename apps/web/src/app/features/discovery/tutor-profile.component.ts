@@ -610,6 +610,13 @@ interface PublicTutorApiResponse {
       .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .sticky { position: static; }
     }
+    @media (max-width: 600px) {
+      .hero-card, .section-card { padding: 16px; }
+      .bigavatar { width: 68px; height: 68px; font-size: 24px; }
+      .name-line h1 { font-size: 22px; }
+      .batch-editor .two-col { grid-template-columns: 1fr; }
+      .confirm-seat-bar { flex-direction: column; align-items: stretch; }
+    }
   `,
 })
 export class TutorProfileComponent {
