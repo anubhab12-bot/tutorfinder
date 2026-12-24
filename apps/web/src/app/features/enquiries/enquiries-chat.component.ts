@@ -328,8 +328,8 @@ const CHAT_STICKERS: ChatSticker[] = [
   `,
   styles: `
     .page { padding: 16px 0 36px; display: grid; gap: 12px; }
-    .wa-shell { display: grid; grid-template-columns: 330px 1fr; padding: 0; overflow: hidden; height: min(78vh, 660px); border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(17, 24, 39, 0.06); }
-    .wa-sidebar { border-right: 1px solid var(--line); background: var(--white); display: flex; flex-direction: column; min-height: 0; }
+    .wa-shell { display: grid; grid-template-columns: 330px minmax(0, 1fr); width: 100%; max-width: 100%; padding: 0; overflow: hidden; height: min(78vh, 660px); border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(17, 24, 39, 0.06); }
+    .wa-sidebar { border-right: 1px solid var(--line); background: var(--white); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
     .wa-sidebar-head { padding: 16px; border-bottom: 1px solid var(--line); background: #faf9f6; }
     .wa-title-row { display: flex; align-items: center; justify-content: space-between; }
     .wa-title-row h1 { font-size: 19px; margin: 0; color: var(--ink); }
@@ -348,11 +348,11 @@ const CHAT_STICKERS: ChatSticker[] = [
     .wa-thread-fee { font-size: 12px; font-weight: 700; color: var(--purple); flex-shrink: 0; }
     .wa-status { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 20px; background: #fef3c7; color: #92400e; flex-shrink: 0; }
     .wa-status.confirmed { background: var(--green-soft); color: var(--green); }
-    .wa-chat-pane { display: flex; flex-direction: column; min-height: 0; background-color: #f6f5f0; background-image: radial-gradient(rgba(30, 58, 138, 0.055) 1px, transparent 1px); background-size: 20px 20px; }
-    .wa-pane-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; background: var(--white); border-bottom: 1px solid var(--line); color: var(--ink); flex-shrink: 0; }
-    .wa-pane-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .wa-chat-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; width: 100%; background-color: #f6f5f0; background-image: radial-gradient(rgba(30, 58, 138, 0.055) 1px, transparent 1px); background-size: 20px 20px; }
+    .wa-pane-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; background: var(--white); border-bottom: 1px solid var(--line); color: var(--ink); flex-shrink: 0; min-width: 0; }
+    .wa-pane-left { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; overflow: hidden; }
     .wa-back-btn { display: none; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 10px; font-size: 16px; font-weight: 700; width: 34px; height: 34px; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
-    .wa-partner-meta { min-width: 0; }
+    .wa-partner-meta { flex: 1; min-width: 0; overflow: hidden; }
     .wa-partner-meta h2 { font-size: 15px; margin: 0; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .wa-partner-sub { margin: 1px 0 0; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .wa-pane-right { flex-shrink: 0; }
@@ -409,13 +409,16 @@ const CHAT_STICKERS: ChatSticker[] = [
     .wa-send-btn { border: 0; background: var(--purple); color: #ffffff; width: 40px; height: 40px; border-radius: 50%; font-size: 15px; cursor: pointer; display: grid; place-items: center; flex-shrink: 0; }
     .wa-send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
     @media (max-width: 820px) {
-      .wa-shell { grid-template-columns: 1fr; height: calc(100vh - 125px); min-height: 460px; }
+      .page { padding: 8px 10px 12px; }
+      .wa-shell { grid-template-columns: minmax(0, 1fr); height: calc(100vh - 96px); height: calc(100dvh - 96px); min-height: 420px; border-radius: 12px; }
       .wa-sidebar { border-right: 0; }
       .wa-chat-pane { display: none; }
       .wa-shell.mobile-chat-open .wa-sidebar { display: none; }
       .wa-shell.mobile-chat-open .wa-chat-pane { display: flex; height: 100%; }
       .wa-back-btn { display: inline-flex; }
-      .wa-bubble { max-width: 86%; }
+      .wa-messages-scroll { padding: 10px 10px; }
+      .wa-bubble { max-width: 84%; }
+      .wa-system-pill, .wa-safety-pill { max-width: 96%; font-size: 11px; }
       .gif-grid, .sticker-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
     @media (max-width: 520px) {
