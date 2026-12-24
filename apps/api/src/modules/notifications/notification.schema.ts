@@ -8,6 +8,8 @@ export type NotificationType =
   | 'SEAT_BOOKED'
   | 'BATCH_50_PERCENT'
   | 'BATCH_FULL'
+  | 'BATCH_ANNOUNCEMENT'
+  | 'WAITLIST_SEAT_OPEN'
   | 'TUITION_START_ANNOUNCED';
 
 @Schema({ collection: 'notifications', timestamps: true })

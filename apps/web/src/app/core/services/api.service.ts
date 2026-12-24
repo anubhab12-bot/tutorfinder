@@ -37,4 +37,11 @@ export class ApiService {
       withCredentials: true,
     });
   }
+
+  delete<T>(path: string): Observable<T> {
+    return this.http.delete<T>(`${this.baseUrl}${path}`, {
+      headers: this.headers(),
+      withCredentials: true,
+    });
+  }
 }
