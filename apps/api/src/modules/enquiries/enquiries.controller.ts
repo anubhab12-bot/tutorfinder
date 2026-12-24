@@ -303,10 +303,18 @@ export class EnquiriesController {
     if (enquiry.parentUserId !== userId && enquiry.tutorUserId !== userId) {
       throw new ForbiddenException('You do not have access to this enquiry chat.');
     }
-    const messages = await this.messageModel
+    const rawMessages = await this.messageModel
       .find({ enquiryId: String(enquiry._id) })
       .sort({ createdAt: 1 })
-      .limit(200);
+      .limit(200)
+      .lean();
+    const messages = rawMessages.map((m) => {
+      if (m.senderName === 'TutorFinder System' || !m.body) return m;
+      const masked = maskContactInfo(m.body, false);
+      return masked.wasMasked
+        ? { ...m, body: masked.text, wasMasked: true }
+        : m;
+    });
     return { enquiry, messages };
   }
 
@@ -386,7 +394,7 @@ export class EnquiriesController {
       message,
       wasMasked: masked.wasMasked,
       notice: masked.wasMasked
-        ? 'Personal contact details and external links are masked until admission is confirmed.'
+        ? 'Sharing phone numbers, emails, addresses, or external links is prohibited. Everything must be done via TutorFinder.'
         : null,
     };
   }
@@ -554,7 +562,7 @@ export class EnquiriesController {
       senderUserId: userId,
       senderRole: req.user!.role,
       senderName: 'TutorFinder System',
-      body: `Admission confirmed!${bookedNote} Both parent and tutor can now share contact details for in-person classes.`,
+      body: `Admission confirmed!${bookedNote} All communication & scheduling must stay on TutorFinder — sharing personal contact details or addresses is prohibited.`,
       wasMasked: false,
     });
 
