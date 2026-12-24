@@ -283,7 +283,8 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
                 [class.active]="sideTab() === 'announcements'"
                 (click)="sideTab.set('announcements')"
               >
-                📢 Start Dates ({{ batchAnnouncements().length }})
+                <span>Start Dates</span>
+                <span class="side-count">{{ batchAnnouncements().length }}</span>
               </button>
               <button
                 type="button"
@@ -291,7 +292,8 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
                 [class.active]="sideTab() === 'recent'"
                 (click)="sideTab.set('recent')"
               >
-                🕒 Recently Viewed ({{ catalog.recentlyViewed().length }})
+                <span>Recently Viewed</span>
+                <span class="side-count">{{ catalog.recentlyViewed().length }}</span>
               </button>
             </div>
 
@@ -376,10 +378,13 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
     .score { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; color: var(--purple); background: var(--purple-soft); padding: 3px 7px; border-radius: 20px; }
     .side-col { position: sticky; top: 88px; display: grid; gap: 16px; }
     .map-col { padding: 14px; display: grid; gap: 10px; }
-    .side-panel { padding: 14px; display: grid; gap: 12px; }
-    .side-panel-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .side-tab { border: 1px solid var(--line); background: var(--bg); color: var(--muted); border-radius: 10px; padding: 8px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
-    .side-tab.active { background: var(--purple-soft); border-color: #c7d2fe; color: var(--purple); }
+    .side-panel { padding: 16px; display: grid; gap: 14px; }
+    .side-panel-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); }
+    .side-tab { border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); padding: 0 2px 10px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; margin-bottom: -1px; transition: color 0.15s ease, border-color 0.15s ease; }
+    .side-tab:hover { color: var(--ink); }
+    .side-tab.active { color: var(--ink); border-bottom-color: var(--ink); font-weight: 700; }
+    .side-count { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+    .side-tab.active .side-count { background: var(--ink); color: var(--white); border-color: var(--ink); }
     .side-scroll { max-height: 290px; overflow-y: auto; display: grid; gap: 8px; padding-right: 4px; }
     .side-empty { margin: 8px 0; font-size: 12px; color: var(--muted); text-align: center; }
     .announce-card { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); transition: border-color 0.12s ease; }
