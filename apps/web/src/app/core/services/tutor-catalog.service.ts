@@ -40,6 +40,18 @@ interface NearbyTutorsApiResponse {
   radiusKm: number;
 }
 
+export interface TutorBatchView {
+  batchId: string;
+  batchName: string;
+  daysPerWeek: number;
+  scheduleDays: string;
+  bookingStartDate: string;
+  bookingEndDate: string;
+  carryoverCount: number;
+  newSeatsToAdd: number;
+  bookedSeatNumbers: number[];
+}
+
 export interface TutorCard {
   id: string;
   initials: string;
@@ -72,6 +84,7 @@ export interface TutorCard {
   verified: boolean;
   rankingScore: number;
   availableDays: string[];
+  batches?: TutorBatchView[];
 }
 
 export interface EnquiryRecord {
