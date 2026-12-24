@@ -567,10 +567,10 @@ interface PublicTutorApiResponse {
     .leg.sel { background: var(--purple); border: 2px solid var(--purple); }
     .leg.block { background: #cbd5e1; border: 2px solid #94a3b8; }
     .leg.booked { background: #475569; border: 2px solid #334155; }
-    .seat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 10px; }
-    .seat { border-radius: 10px 10px 6px 6px; padding: 8px 4px; display: grid; justify-items: center; gap: 2px; cursor: pointer; transition: transform 0.12s ease; }
-    .seat-num { font-size: 12px; font-weight: 800; }
-    .seat-sub { font-size: 10px; font-weight: 600; }
+    .seat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; max-height: 210px; overflow-y: auto; padding-right: 4px; }
+    .seat { border-radius: 8px 8px 5px 5px; padding: 6px 2px; display: grid; justify-items: center; gap: 1px; cursor: pointer; transition: transform 0.12s ease; }
+    .seat-num { font-size: 11px; font-weight: 800; }
+    .seat-sub { font-size: 9px; font-weight: 600; }
     .seat.available { background: #ffffff; border: 2px solid #16a34a; color: #15803d; }
     .seat.available:hover:not(:disabled) { transform: translateY(-2px); background: #f0fdf4; }
     .seat.selected { background: var(--purple); border: 2px solid var(--purple); color: #ffffff; }
