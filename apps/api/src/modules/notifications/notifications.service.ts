@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { TutorProfileDocument, TutorProfileEntity } from '../tutors/tutor.schema';
 import {
   NotificationDocument,
   NotificationEntity,
@@ -31,6 +32,8 @@ export class NotificationsService {
     private readonly notificationModel: Model<NotificationDocument>,
     @InjectModel(PushSubscriptionEntity.name)
     private readonly pushModel: Model<PushSubscriptionDocument>,
+    @InjectModel(TutorProfileEntity.name)
+    private readonly tutorModel: Model<TutorProfileDocument>,
     private readonly config: ConfigService,
   ) {
     this.publicKey = this.config.get<string>('VAPID_PUBLIC_KEY')?.trim() ?? '';
@@ -80,7 +83,48 @@ export class NotificationsService {
     await this.pushModel.deleteOne({ userId, endpoint });
   }
 
+  async syncTutorBatchMilestones(userId: string): Promise<void> {
+    const profile = await this.tutorModel.findOne({ userId });
+    if (!profile || !profile.batches?.length) return;
+
+    let changed = false;
+    for (const batch of profile.batches) {
+      const total = batch.carryoverCount + batch.newSeatsToAdd;
+      const filled = batch.carryoverCount + (batch.bookedSeats?.length ?? 0);
+      if (total <= 0) continue;
+
+      if (filled >= total && !batch.milestoneFullNotified) {
+        batch.milestoneFullNotified = true;
+        batch.milestone50Notified = true;
+        changed = true;
+        await this.notifyUser(userId, {
+          type: 'BATCH_FULL',
+          title: `Batch Full: ${batch.batchName}`,
+          body: `All ${total} seats in ${batch.batchName} are now filled! Open your profile to add seats or create a new batch.`,
+          link: `/tutor/${String(profile._id)}`,
+        });
+      } else if (
+        filled >= Math.ceil(total * 0.5) &&
+        !batch.milestone50Notified
+      ) {
+        batch.milestone50Notified = true;
+        changed = true;
+        await this.notifyUser(userId, {
+          type: 'BATCH_50_PERCENT',
+          title: `50% seats filled in ${batch.batchName}`,
+          body: `${filled}/${total} seats are now filled/blocked. Open your batch editor to set the tuition start date.`,
+          link: `/tutor/${String(profile._id)}`,
+        });
+      }
+    }
+
+    if (changed) {
+      await profile.save();
+    }
+  }
+
   async listForUser(userId: string) {
+    await this.syncTutorBatchMilestones(userId);
     const items = await this.notificationModel
       .find({ userId })
       .sort({ createdAt: -1 })

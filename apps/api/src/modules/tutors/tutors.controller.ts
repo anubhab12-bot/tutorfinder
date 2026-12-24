@@ -811,6 +811,10 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
 
     await profile.save();
 
+    if (this.notifications) {
+      await this.notifications.syncTutorBatchMilestones(req.user!.sub);
+    }
+
     if (announcedBatch && this.notifications) {
       await Promise.all(
         announcedBatch.parentUserIds.map((pId) =>
@@ -916,25 +920,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       });
 
       if (updatedBatch) {
-        const total = updatedBatch.carryoverCount + updatedBatch.newSeatsToAdd;
-        const filled =
-          updatedBatch.carryoverCount + (updatedBatch.bookedSeats?.length ?? 0);
-        if (
-          total > 0 &&
-          filled >= Math.ceil(total * 0.5) &&
-          !updatedBatch.milestone50Notified
-        ) {
-          await this.tutorModel.updateOne(
-            { _id: id, 'batches.batchId': batchId },
-            { $set: { 'batches.$.milestone50Notified': true } },
-          );
-          await this.notifications.notifyUser(updated.userId, {
-            type: 'BATCH_50_PERCENT',
-            title: `50% seats filled in ${batch.batchName}`,
-            body: `${filled}/${total} seats are now filled/blocked. Open your batch editor to set the tuition start date.`,
-            link: `/tutor/${String(updated._id)}`,
-          });
-        }
+        await this.notifications.syncTutorBatchMilestones(updated.userId);
       }
     }
 
