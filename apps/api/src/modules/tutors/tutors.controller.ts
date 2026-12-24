@@ -20,6 +20,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   BatchGenderMode,
   BatchSize,
+  EnquiryStatus,
   TeachingArrangement,
   TutorCommitment,
   TutorOccupation,
@@ -730,12 +731,15 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     const enquiries = this.enquiryModel
       ? await this.enquiryModel.find({ tutorUserId: req.user!.sub }).lean()
       : [];
-    const pendingEnquiries = enquiries.filter(
-      (e) => e.admissionStatus !== 'CONFIRMED',
-    ).length;
+    const bookedParentIds = new Set(
+      (profile.batches ?? []).flatMap((b) =>
+        (b.bookedSeats ?? []).map((s) => s.parentUserId),
+      ),
+    );
     const confirmedStudents = enquiries.filter(
-      (e) => e.admissionStatus === 'CONFIRMED',
+      (e) => e.admissionStatus === 'CONFIRMED' && bookedParentIds.has(e.parentUserId),
     ).length;
+    const pendingEnquiries = enquiries.length - confirmedStudents;
 
     let totalSeats = 0;
     let filledSeats = 0;
@@ -1006,6 +1010,26 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     const waitlist = [...(batch.waitlistUserIds ?? [])];
     batch.waitlistUserIds = [];
     await profile.save();
+
+    const stillHasSeat = (profile.batches ?? []).some((b) =>
+      (b.bookedSeats ?? []).some((s) => s.parentUserId === target.parentUserId),
+    );
+    if (!stillHasSeat && this.enquiryModel) {
+      await this.enquiryModel.updateMany(
+        {
+          tutorId: String(profile._id),
+          parentUserId: target.parentUserId,
+          admissionStatus: 'CONFIRMED',
+        },
+        {
+          $set: {
+            admissionStatus: 'ENQUIRY',
+            status: EnquiryStatus.VIEWED,
+            pendingAgreement: null,
+          },
+        },
+      );
+    }
 
     if (this.notifications) {
       await this.notifications.notifyUser(target.parentUserId, {
