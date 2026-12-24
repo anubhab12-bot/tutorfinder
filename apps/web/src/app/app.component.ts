@@ -17,7 +17,7 @@ import { AuthStore } from './core/services/auth.store';
           }
           <a routerLink="/community" routerLinkActive="active">Community</a>
           @if (!auth.isAuthenticated()) {
-            <a routerLink="/register" routerLinkActive="active">Become a Tutor</a>
+            <a routerLink="/register" [queryParams]="{ role: 'TUTOR' }" routerLinkActive="active">Become a Tutor</a>
           } @else if (isTutor()) {
             <a
               [routerLink]="auth.user()?.tutorProfileId ? ['/tutor', auth.user()!.tutorProfileId!] : '/tutor/onboarding'"
