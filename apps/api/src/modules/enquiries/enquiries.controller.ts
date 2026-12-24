@@ -28,9 +28,13 @@ import {
   RolesGuard,
 } from '../auth/auth.guards';
 import { TutorProfileDocument, TutorProfileEntity } from '../tutors/tutor.schema';
+import { UserDocument, UserEntity } from '../users/user.schema';
+import { maskContactInfo } from './contact-masker.util';
 import {
   EnquiryDocument,
   EnquiryEntity,
+  EnquiryMessageDocument,
+  EnquiryMessageEntity,
   OutboxEventDocument,
   OutboxEventEntity,
 } from './enquiry.schema';
@@ -69,6 +73,13 @@ class UpdateEnquiryStatusDto {
   tutorResponse?: string;
 }
 
+class SendEnquiryMessageDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1500)
+  body!: string;
+}
+
 @ApiTags('Enquiries')
 @Controller('enquiries')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -77,10 +88,14 @@ export class EnquiriesController {
   constructor(
     @InjectModel(EnquiryEntity.name)
     private readonly enquiryModel: Model<EnquiryDocument>,
+    @InjectModel(EnquiryMessageEntity.name)
+    private readonly messageModel: Model<EnquiryMessageDocument>,
     @InjectModel(OutboxEventEntity.name)
     private readonly outboxModel: Model<OutboxEventDocument>,
     @InjectModel(TutorProfileEntity.name)
     private readonly tutorModel: Model<TutorProfileDocument>,
+    @InjectModel(UserEntity.name)
+    private readonly userModel: Model<UserDocument>,
   ) {}
 
   @Post()
@@ -98,6 +113,10 @@ export class EnquiriesController {
       throw new NotFoundException('Approved tutor not found.');
     }
 
+    const parentUser = await this.userModel.findById(req.user!.sub).lean();
+    const parentName = parentUser?.fullName ?? 'Parent';
+    const maskedInitial = maskContactInfo(dto.message.trim(), false);
+
     const matchingFee = tutor.fees.find(
       (f) =>
         f.isActive &&
@@ -109,13 +128,25 @@ export class EnquiriesController {
       parentUserId: req.user!.sub,
       tutorId: String(tutor._id),
       tutorUserId: tutor.userId,
+      parentName,
+      tutorName: tutor.displayName,
       subject: dto.subject,
       classLevel: dto.classLevel,
       arrangement: dto.arrangement,
-      message: dto.message.trim(),
-      quotedFeeAmount: matchingFee?.amount ?? null,
-      quotedFeeUnit: matchingFee?.billingUnit ?? null,
+      message: maskedInitial.text,
+      quotedFeeAmount: matchingFee?.amount ?? tutor.fees?.[0]?.amount ?? null,
+      quotedFeeUnit: matchingFee?.billingUnit ?? tutor.fees?.[0]?.billingUnit ?? null,
       status: EnquiryStatus.PENDING,
+      admissionStatus: 'ENQUIRY',
+    });
+
+    await this.messageModel.create({
+      enquiryId: String(enquiry._id),
+      senderUserId: req.user!.sub,
+      senderRole: UserRole.PARENT,
+      senderName: parentName,
+      body: maskedInitial.text,
+      wasMasked: maskedInitial.wasMasked,
     });
 
     // Write outbox record (non-blocking if RabbitMQ is temporarily offline)
@@ -133,7 +164,7 @@ export class EnquiriesController {
       status: 'PENDING',
     });
 
-    return enquiry;
+    return { enquiry, wasMasked: maskedInitial.wasMasked };
   }
 
   @Get('my')
@@ -144,7 +175,102 @@ export class EnquiriesController {
       role === UserRole.TUTOR
         ? { tutorUserId: req.user!.sub }
         : { parentUserId: req.user!.sub };
-    return this.enquiryModel.find(filter).sort({ createdAt: -1 }).limit(100);
+    return this.enquiryModel.find(filter).sort({ updatedAt: -1, createdAt: -1 }).limit(100);
+  }
+
+  @Get(':id/messages')
+  @ApiOperation({ summary: 'Get enquiry admission chat messages (parent & tutor only)' })
+  async getMessages(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const enquiry = await this.enquiryModel.findById(id);
+    if (!enquiry) {
+      throw new NotFoundException('Enquiry not found.');
+    }
+    const userId = req.user!.sub;
+    if (enquiry.parentUserId !== userId && enquiry.tutorUserId !== userId) {
+      throw new ForbiddenException('You do not have access to this enquiry chat.');
+    }
+    const messages = await this.messageModel
+      .find({ enquiryId: String(enquiry._id) })
+      .sort({ createdAt: 1 })
+      .limit(200);
+    return { enquiry, messages };
+  }
+
+  @Post(':id/messages')
+  @ApiOperation({
+    summary:
+      'Send admission chat message (masks phone/email/links until admission is confirmed)',
+  })
+  async sendMessage(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Body() dto: SendEnquiryMessageDto,
+  ) {
+    const enquiry = await this.enquiryModel.findById(id);
+    if (!enquiry) {
+      throw new NotFoundException('Enquiry not found.');
+    }
+    const userId = req.user!.sub;
+    const isParent = enquiry.parentUserId === userId;
+    const isTutor = enquiry.tutorUserId === userId;
+    if (!isParent && !isTutor) {
+      throw new ForbiddenException('You do not have access to this enquiry chat.');
+    }
+
+    const sender = await this.userModel.findById(userId).lean();
+    const isConfirmed = enquiry.admissionStatus === 'CONFIRMED';
+    const masked = maskContactInfo(dto.body.trim(), isConfirmed);
+
+    const message = await this.messageModel.create({
+      enquiryId: String(enquiry._id),
+      senderUserId: userId,
+      senderRole: req.user!.role,
+      senderName: sender?.fullName ?? (isTutor ? enquiry.tutorName : enquiry.parentName),
+      body: masked.text,
+      wasMasked: masked.wasMasked,
+    });
+
+    if (isTutor && enquiry.status === EnquiryStatus.PENDING) {
+      enquiry.status = EnquiryStatus.VIEWED;
+      await enquiry.save();
+    }
+
+    return {
+      message,
+      wasMasked: masked.wasMasked,
+      notice: masked.wasMasked
+        ? 'Personal contact details and external links are masked until admission is confirmed.'
+        : null,
+    };
+  }
+
+  @Patch(':id/confirm-admission')
+  @ApiOperation({ summary: 'Confirm admission so parent & tutor can exchange direct details' })
+  async confirmAdmission(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    const enquiry = await this.enquiryModel.findById(id);
+    if (!enquiry) {
+      throw new NotFoundException('Enquiry not found.');
+    }
+    const userId = req.user!.sub;
+    if (enquiry.parentUserId !== userId && enquiry.tutorUserId !== userId) {
+      throw new ForbiddenException('You do not own this enquiry.');
+    }
+
+    enquiry.admissionStatus = 'CONFIRMED';
+    enquiry.status = EnquiryStatus.ACCEPTED;
+    enquiry.admissionConfirmedAt = new Date();
+    await enquiry.save();
+
+    await this.messageModel.create({
+      enquiryId: String(enquiry._id),
+      senderUserId: userId,
+      senderRole: req.user!.role,
+      senderName: 'TutorFinder System',
+      body: 'Admission confirmed! Both parent and tutor can now share contact details for in-person classes.',
+      wasMasked: false,
+    });
+
+    return enquiry;
   }
 
   @Patch(':id/status')
