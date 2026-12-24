@@ -344,6 +344,21 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
                                 }
                               }
                             </p>
+                            <div class="react-row react-row-sm">
+                              @for (emoji of reactionOptions; track emoji) {
+                                <button
+                                  type="button"
+                                  class="react-btn react-btn-sm"
+                                  [class.active]="hasReacted(c, emoji)"
+                                  (click)="toggleCommentReaction(p.id, c.id, emoji)"
+                                >
+                                  <span>{{ emoji }}</span>
+                                  @if (reactionCount(c, emoji) > 0) {
+                                    <span>{{ reactionCount(c, emoji) }}</span>
+                                  }
+                                </button>
+                              }
+                            </div>
                           </div>
                         }
                         <form class="reply-row" (ngSubmit)="addComment(p.id)">
@@ -394,6 +409,21 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
                         }
                       }
                     </p>
+                    <div class="react-row react-row-sm">
+                      @for (emoji of reactionOptions; track emoji) {
+                        <button
+                          type="button"
+                          class="react-btn react-btn-sm"
+                          [class.active]="hasReacted(m, emoji)"
+                          (click)="toggleMessageReaction(m.id, emoji)"
+                        >
+                          <span>{{ emoji }}</span>
+                          @if (reactionCount(m, emoji) > 0) {
+                            <span>{{ reactionCount(m, emoji) }}</span>
+                          }
+                        </button>
+                      }
+                    </div>
                   </div>
                 </article>
               }
@@ -485,7 +515,9 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
     .post-body { margin: 0; font-size: 14px; line-height: 1.55; }
     .action-bar { display: flex; gap: 14px; }
     .react-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+    .react-row-sm { margin-top: 6px; }
     .react-btn { border: 1px solid var(--line); background: var(--white); color: var(--muted); border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; transition: border-color 0.12s ease, background 0.12s ease; }
+    .react-btn-sm { padding: 2px 7px; font-size: 11px; }
     .react-btn:hover { border-color: var(--purple); color: var(--ink); }
     .react-btn.active { background: var(--purple-soft); border-color: #c7d2fe; color: var(--purple); font-weight: 700; }
     .act-btn { border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer; padding: 2px 0; }
@@ -887,11 +919,25 @@ export class CommunityComponent implements OnInit, OnDestroy {
     this.store.toggleReaction(postId, emoji);
   }
 
-  reactionCount(post: CommunityPost, emoji: string): number {
-    return post.reactions?.[emoji] ?? 0;
+  toggleCommentReaction(postId: string, commentId: string, emoji: string): void {
+    this.store.toggleCommentReaction(postId, commentId, emoji);
   }
 
-  hasReacted(post: CommunityPost, emoji: string): boolean {
-    return Boolean(post.userReactions?.includes(emoji));
+  toggleMessageReaction(messageId: string, emoji: string): void {
+    this.store.toggleMessageReaction(messageId, emoji);
+  }
+
+  reactionCount(
+    item: { reactions?: Record<string, number> },
+    emoji: string,
+  ): number {
+    return item.reactions?.[emoji] ?? 0;
+  }
+
+  hasReacted(
+    item: { userReactions?: string[] },
+    emoji: string,
+  ): boolean {
+    return Boolean(item.userReactions?.includes(emoji));
   }
 }

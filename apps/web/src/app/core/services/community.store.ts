@@ -18,6 +18,8 @@ export interface PostComment {
   authorName: string;
   body: string;
   createdAt: string;
+  reactions?: Record<string, number>;
+  userReactions?: string[];
 }
 
 export interface CommunityPost {
@@ -41,6 +43,8 @@ export interface ChatMessage {
   senderName: string;
   text: string;
   time: string;
+  reactions?: Record<string, number>;
+  userReactions?: string[];
 }
 
 const DEFAULT_COMMUNITIES: CommunityItem[] = [
@@ -276,27 +280,58 @@ export class CommunityStore {
 
   toggleReaction(postId: string, emoji: string): void {
     this.posts.update((list) => {
+      const next = list.map((p) =>
+        p.id === postId ? this.applyReactionToggle(p, emoji) : p,
+      );
+      this.save('tf_community_posts', next);
+      return next;
+    });
+  }
+
+  toggleCommentReaction(postId: string, commentId: string, emoji: string): void {
+    this.posts.update((list) => {
       const next = list.map((p) => {
         if (p.id !== postId) return p;
-        const reactions = { ...(p.reactions ?? {}) };
-        const userSet = new Set(p.userReactions ?? []);
-        if (userSet.has(emoji)) {
-          userSet.delete(emoji);
-          reactions[emoji] = Math.max(0, (reactions[emoji] ?? 1) - 1);
-          if (reactions[emoji] === 0) delete reactions[emoji];
-        } else {
-          userSet.add(emoji);
-          reactions[emoji] = (reactions[emoji] ?? 0) + 1;
-        }
         return {
           ...p,
-          reactions,
-          userReactions: Array.from(userSet),
+          comments: p.comments.map((c) =>
+            c.id === commentId ? this.applyReactionToggle(c, emoji) : c,
+          ),
         };
       });
       this.save('tf_community_posts', next);
       return next;
     });
+  }
+
+  toggleMessageReaction(messageId: string, emoji: string): void {
+    this.messages.update((list) => {
+      const next = list.map((m) =>
+        m.id === messageId ? this.applyReactionToggle(m, emoji) : m,
+      );
+      this.save('tf_community_messages', next);
+      return next;
+    });
+  }
+
+  private applyReactionToggle<
+    T extends { reactions?: Record<string, number>; userReactions?: string[] },
+  >(item: T, emoji: string): T {
+    const reactions = { ...(item.reactions ?? {}) };
+    const userSet = new Set(item.userReactions ?? []);
+    if (userSet.has(emoji)) {
+      userSet.delete(emoji);
+      reactions[emoji] = Math.max(0, (reactions[emoji] ?? 1) - 1);
+      if (reactions[emoji] === 0) delete reactions[emoji];
+    } else {
+      userSet.add(emoji);
+      reactions[emoji] = (reactions[emoji] ?? 0) + 1;
+    }
+    return {
+      ...item,
+      reactions,
+      userReactions: Array.from(userSet),
+    };
   }
 
   addMessage(msg: ChatMessage): void {
