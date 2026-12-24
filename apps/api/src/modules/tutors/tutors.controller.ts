@@ -523,6 +523,11 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     const approxLng = fuzzCoordinate(dto.longitude);
     const approxLat = fuzzCoordinate(dto.latitude);
 
+    const existingProfile = await this.tutorModel.findOne({ userId: req.user!.sub }).lean();
+    const existingBatchesById = new Map(
+      (existingProfile?.batches ?? []).map((b) => [b.batchId, b]),
+    );
+
     const profile = await this.tutorModel.findOneAndUpdate(
       { userId: req.user!.sub },
       {
@@ -561,7 +566,7 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
           },
           availableDays: dto.availableDays ?? [],
           phoneOptIn: dto.phoneOptIn ?? false,
-          ...(dto.batches
+          ...(dto.batches && (!existingProfile || existingProfile.batches.length === 0)
             ? {
                 batches: dto.batches.map((b) => ({
                   batchId: b.batchId || randomUUID(),
@@ -571,7 +576,8 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
                   bookingStartDate: b.bookingStartDate,
                   carryoverCount: b.carryoverCount,
                   newSeatsToAdd: b.newSeatsToAdd,
-                  bookedSeats: [],
+                  bookedSeats:
+                    (b.batchId ? existingBatchesById.get(b.batchId)?.bookedSeats : []) ?? [],
                 })),
               }
             : {}),
