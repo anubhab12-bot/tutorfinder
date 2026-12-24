@@ -83,6 +83,11 @@ class UpsertTutorProfileDto {
   customJobTitle?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(500000)
+  profilePhotoUrl?: string;
+
+  @IsOptional()
   @IsArray()
   @IsEnum(BatchSize, { each: true })
   batchSizes?: BatchSize[];
@@ -288,6 +293,7 @@ export class TutorsController {
         return {
           id: String(doc._id),
           displayName: doc.displayName,
+          profilePhotoUrl: doc.profilePhotoUrl ?? '',
           bio: doc.bio,
           qualifications: doc.qualifications,
           yearsExperience: doc.yearsExperience,
@@ -347,6 +353,9 @@ export class TutorsController {
               ? (dto.partTimeOccupation ?? null)
               : null,
           customJobTitle: dto.customJobTitle?.trim() ?? '',
+          ...(dto.profilePhotoUrl !== undefined
+            ? { profilePhotoUrl: dto.profilePhotoUrl }
+            : {}),
           subjects: dto.subjects,
           classes: dto.classes,
           boards: dto.boards ?? [],
@@ -482,6 +491,7 @@ export class TutorsController {
     return {
       id: String(doc._id),
       displayName: doc.displayName,
+      profilePhotoUrl: doc.profilePhotoUrl ?? '',
       bio: doc.bio,
       qualifications: doc.qualifications,
       yearsExperience: doc.yearsExperience,

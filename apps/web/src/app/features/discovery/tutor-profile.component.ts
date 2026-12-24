@@ -9,6 +9,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
 interface PublicTutorApiResponse {
   id: string;
   displayName: string;
+  profilePhotoUrl?: string;
   bio: string;
   qualifications: string[];
   yearsExperience: number;
@@ -51,7 +52,11 @@ interface PublicTutorApiResponse {
           <div class="main-col">
             <article class="card">
               <div class="hero-row">
-                <div class="bigavatar">{{ t.initials }}</div>
+                @if (t.profilePhotoUrl) {
+                  <img [src]="t.profilePhotoUrl" [alt]="t.displayName" class="bigavatar bigavatar-img" />
+                } @else {
+                  <div class="bigavatar">{{ t.initials }}</div>
+                }
                 <div>
                   <div class="name-line">
                     <h1>{{ t.displayName }}</h1>
@@ -159,6 +164,7 @@ interface PublicTutorApiResponse {
     .profile-grid { display: grid; grid-template-columns: 1fr 340px; gap: 22px; align-items: start; }
     .hero-row { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
     .bigavatar { width: 88px; height: 88px; border-radius: 22px; display: grid; place-items: center; background: linear-gradient(140deg, #e6e3ff, #f6ebff); color: var(--purple); font: 800 30px 'Plus Jakarta Sans', sans-serif; }
+    .bigavatar-img { object-fit: cover; border: 1px solid var(--line); }
     .name-line { display: flex; align-items: center; gap: 10px; }
     .name-line h1 { font-size: 28px; }
     .stats { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
@@ -219,6 +225,7 @@ export class TutorProfileComponent {
         const mapped: TutorCard = {
           id: doc.id,
           initials: initials || 'TF',
+          profilePhotoUrl: doc.profilePhotoUrl || undefined,
           displayName: doc.displayName,
           bio: doc.bio,
           qualifications: doc.qualifications,
