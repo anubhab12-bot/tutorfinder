@@ -795,19 +795,19 @@ interface TutorMetricsApiResponse {
                           </span>
                         </div>
                         <p class="muted small">
-                          {{
-                            b.carryoverAskDate
-                              ? 'Scheduled date: ' + b.carryoverAskDate
-                              : 'Pick a date of the year to automatically ask enrolled guardians (Yes / No):'
-                          }}
+                          @if (b.carryoverAskDate) {
+                            <span>Scheduled: {{ b.carryoverAskDate | date: 'medium' }}</span>
+                          } @else {
+                            <span>Pick a date &amp; time to automatically ask enrolled guardians (Yes / No):</span>
+                          }
                         </p>
                         <div class="carryover-sched-row">
                           <input
                             #carryDateInput
-                            type="date"
+                            type="datetime-local"
                             class="field"
-                            [value]="b.carryoverAskDate || ''"
-                            aria-label="Carryover poll schedule date"
+                            [value]="formatDateTimeInput(b.carryoverAskDate)"
+                            aria-label="Carryover poll schedule date and time"
                           />
                           <button
                             type="button"
@@ -815,7 +815,7 @@ interface TutorMetricsApiResponse {
                             [disabled]="savingCarryoverSchedule()"
                             (click)="saveCarryoverSchedule(b.batchId, carryDateInput.value)"
                           >
-                            {{ savingCarryoverSchedule() ? 'Saving...' : 'Schedule Date' }}
+                            {{ savingCarryoverSchedule() ? 'Saving...' : 'Schedule' }}
                           </button>
                         </div>
                         <button
@@ -1756,15 +1756,28 @@ export class TutorProfileComponent {
       });
   }
 
+  formatDateTimeInput(raw?: string): string {
+    if (!raw) return '';
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) return raw;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return `${raw}T09:00`;
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
   saveCarryoverSchedule(batchId: string, carryoverAskDate: string): void {
     const t = this.tutor();
     if (!t || this.savingCarryoverSchedule()) return;
     this.savingCarryoverSchedule.set(true);
     this.bookingError.set('');
+    const carryoverAskIso = carryoverAskDate
+      ? new Date(carryoverAskDate).toISOString()
+      : '';
     this.api
       .patch<{ batches: TutorBatchView[]; carryoverAskDate: string }>(
         `/tutors/batches/${batchId}/carryover-schedule`,
-        { carryoverAskDate },
+        { carryoverAskDate, carryoverAskIso },
       )
       .subscribe({
         next: (res) => {
@@ -1772,7 +1785,7 @@ export class TutorProfileComponent {
           this.tutor.set({ ...t, batches: res.batches });
           this.bookingMessage.set(
             res.carryoverAskDate
-              ? `Carryover poll scheduled for ${res.carryoverAskDate}.`
+              ? 'Carryover poll date & time scheduled.'
               : 'Carryover poll schedule cleared.',
           );
         },
