@@ -807,6 +807,9 @@ export class TutorProfileComponent {
             : (doc.availableTimeSlots ?? []),
         };
         this.catalog.addApprovedTutor(mapped);
+        if (!this.isPeerTutorView()) {
+          this.catalog.recordRecentView(mapped);
+        }
         this.applyTutor(mapped);
       },
       error: (err) => {

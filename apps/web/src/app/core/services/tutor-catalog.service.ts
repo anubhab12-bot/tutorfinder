@@ -22,6 +22,7 @@ interface NearbyTutorApiItem {
   batchGenderMode?: string;
   availableTimeSlots?: string[];
   availableDays?: string[];
+  batches?: TutorBatchView[];
   areaLabel: string;
   approxCoordinates: { lat: number; lng: number };
   distanceKm: number;
@@ -276,6 +277,7 @@ export class TutorCatalogService {
   });
 
   readonly tutors = signal<TutorCard[]>(this.loadCustomTutors());
+  readonly recentlyViewed = signal<TutorCard[]>(this.loadRecentTutors());
   readonly loading = signal<boolean>(false);
   readonly favourites = signal<string[]>([]);
   readonly enquiries = signal<EnquiryRecord[]>([]);
@@ -408,6 +410,7 @@ export class TutorCatalogService {
                 item.availableDays && item.availableDays.length > 0
                   ? item.availableDays
                   : (item.availableTimeSlots ?? []),
+              batches: item.batches ?? [],
             };
           });
           // Live MongoDB results only — merge any just-submitted profile not yet returned by radius
@@ -422,6 +425,31 @@ export class TutorCatalogService {
           this.tutors.set(this.loadCustomTutors().filter((t) => !t.id.startsWith('tut-1')));
         },
       });
+  }
+
+  private loadRecentTutors(): TutorCard[] {
+    if (typeof localStorage === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem('tf_recent_tutors');
+      return raw ? (JSON.parse(raw) as TutorCard[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  recordRecentView(tutor: TutorCard): void {
+    const next = [
+      tutor,
+      ...this.recentlyViewed().filter((t) => t.id !== tutor.id),
+    ].slice(0, 10);
+    this.recentlyViewed.set(next);
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('tf_recent_tutors', JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+    }
   }
 
   private loadCustomTutors(): TutorCard[] {
