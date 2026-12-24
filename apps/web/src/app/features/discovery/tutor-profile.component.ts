@@ -1727,6 +1727,7 @@ export class TutorProfileComponent {
             }
           }
           this.bookingMessage.set('Batch saved and seat map updated!');
+          this.loadMetrics();
         },
         error: (err: { error?: { message?: string | string[] } }) => {
           this.savingBatch.set(false);
@@ -1766,6 +1767,9 @@ export class TutorProfileComponent {
           this.bookingMessage.set(
             `Seat S${res.bookedSeatNumber} booked! Please join from the tuition start date.`,
           );
+          if (this.isOwnProfile()) {
+            this.loadMetrics();
+          }
           this.loadTutorById(t.id);
         },
         error: (err: { error?: { message?: string | string[] } }) => {
@@ -1846,6 +1850,7 @@ export class TutorProfileComponent {
           this.savingCarryoverSchedule.set(false);
           this.tutor.set({ ...t, batches: res.batches });
           this.notifications.refresh();
+          this.loadMetrics();
           this.carryoverNotice.set(
             res.carryoverAskDate
               ? 'Saved! Scheduled notification added to your bell.'
