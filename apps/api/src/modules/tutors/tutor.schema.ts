@@ -147,6 +147,54 @@ export class TutorBatchEntry {
   carryoverResponses?: CarryoverResponseEntry[];
 }
 
+@Schema({ _id: false })
+export class TutorReviewEntry {
+  @Prop({ required: true })
+  id!: string;
+
+  @Prop({ required: true })
+  parentUserId!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 120 })
+  parentName!: string;
+
+  @Prop({ required: true, min: 1, max: 5 })
+  rating!: number;
+
+  @Prop({ default: '', trim: true, maxlength: 600 })
+  comment?: string;
+
+  @Prop({ required: true, default: Date.now })
+  createdAt!: Date;
+}
+
+@Schema({ _id: false })
+export class TuitionSlotEntry {
+  @Prop({ required: true })
+  slotId!: string;
+
+  @Prop({ required: true })
+  date!: string; // YYYY-MM-DD
+
+  @Prop({ required: true })
+  startTime!: string; // HH:mm
+
+  @Prop({ required: true })
+  endTime!: string; // HH:mm
+
+  @Prop({ default: 'Tuition Session', trim: true, maxlength: 120 })
+  title!: string;
+
+  @Prop({ type: String, default: null })
+  bookedByParentId?: string | null;
+
+  @Prop({ type: String, default: null })
+  bookedByName?: string | null;
+
+  @Prop({ type: Date, default: null })
+  bookedAt?: Date | null;
+}
+
 @Schema({ collection: 'tutor_profiles', timestamps: true })
 export class TutorProfileEntity {
   @Prop({ required: true, unique: true, index: true })
@@ -251,6 +299,12 @@ export class TutorProfileEntity {
 
   @Prop({ default: 0 })
   ratingAverage!: number;
+
+  @Prop({ type: [TutorReviewEntry], default: [] })
+  reviews?: TutorReviewEntry[];
+
+  @Prop({ type: [TuitionSlotEntry], default: [] })
+  tuitionSlots?: TuitionSlotEntry[];
 }
 
 export type TutorProfileDocument = TutorProfileEntity & Document;
