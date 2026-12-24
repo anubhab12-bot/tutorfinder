@@ -13,6 +13,7 @@ import {
 import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
 import { CommunityStore } from '../../core/services/community.store';
+import { GeocodingService } from '../../core/services/geocoding.service';
 import {
   TutorBatchView,
   TutorCard,
@@ -976,6 +977,7 @@ export class TutorProfileComponent {
   readonly auth = inject(AuthStore);
   private readonly catalog = inject(TutorCatalogService);
   private readonly communityStore = inject(CommunityStore);
+  private readonly geocoding = inject(GeocodingService);
 
   readonly HOME_VISIT = TeachingArrangement.HOME_VISIT;
   readonly tutor = signal<TutorCard | null>(null);
@@ -1027,6 +1029,23 @@ export class TutorProfileComponent {
       ? { lat: this.auth.user()!.defaultLat!, lng: this.auth.user()!.defaultLng! }
       : null,
   );
+  private readonly _initPincodeFallback = (() => {
+    const user = this.auth.user();
+    if (
+      (user?.defaultLat == null || user?.defaultLng == null) &&
+      user?.pincode &&
+      /^\d{6}$/.test(user.pincode)
+    ) {
+      void this.geocoding
+        .geocodePincode(user.pincode, user.city, user.state)
+        .then((hit) => {
+          if (hit && !this.viewerCoords()) {
+            this.viewerCoords.set({ lat: hit.lat, lng: hit.lng });
+          }
+        });
+    }
+    return true;
+  })();
   readonly viewerDistanceKm = computed(() => {
     const t = this.tutor();
     const v = this.viewerCoords();

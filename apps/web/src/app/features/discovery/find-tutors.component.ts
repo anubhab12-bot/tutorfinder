@@ -9,6 +9,7 @@ import {
   UserRole,
 } from '@tutorfinder/contracts';
 import { AuthStore } from '../../core/services/auth.store';
+import { GeocodingService } from '../../core/services/geocoding.service';
 import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
 import { NearbyTutorsMapComponent } from '../../shared/components/nearby-tutors-map.component';
 import { StateBannerComponent } from '../../shared/components/state-banner.component';
@@ -429,6 +430,7 @@ export class FindTutorsComponent implements OnInit {
   readonly catalog = inject(TutorCatalogService);
   readonly auth = inject(AuthStore);
   private readonly route = inject(ActivatedRoute);
+  private readonly geocoding = inject(GeocodingService);
 
   readonly HOME_VISIT = TeachingArrangement.HOME_VISIT;
   readonly TUTOR_LOCATION = TeachingArrangement.TUTOR_LOCATION;
@@ -542,7 +544,10 @@ export class FindTutorsComponent implements OnInit {
   }
 
   useMyLocation(): void {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      void this.applyPincodeFallback();
+      return;
+    }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const lat = pos.coords.latitude;
@@ -555,10 +560,34 @@ export class FindTutorsComponent implements OnInit {
         this.auth.updateUserLocation(lat, lng);
       },
       () => {
-        this.userLocationLabel.set('the selected area (tap map to move pin)');
+        void this.applyPincodeFallback();
       },
       { enableHighAccuracy: true, timeout: 8000 },
     );
+  }
+
+  private async applyPincodeFallback(): Promise<void> {
+    const saved = this.auth.user();
+    if (saved?.pincode) {
+      const hit = await this.geocoding.geocodePincode(
+        saved.pincode,
+        saved.city,
+        saved.state,
+      );
+      if (hit && !this.locationEnabled()) {
+        this.catalog.setSearchCenter(hit.lat, hit.lng);
+        this.userLocationLabel.set(
+          `pincode ${saved.pincode} (allow location for GPS)`,
+        );
+        return;
+      }
+    }
+    if (saved?.defaultLat != null && saved?.defaultLng != null && !this.locationEnabled()) {
+      this.catalog.setSearchCenter(saved.defaultLat, saved.defaultLng);
+      this.userLocationLabel.set(saved.locality || 'your saved area');
+      return;
+    }
+    this.userLocationLabel.set('the selected area (tap map to move pin)');
   }
 
   onMapCenterChanged(coords: { lat: number; lng: number }): void {
