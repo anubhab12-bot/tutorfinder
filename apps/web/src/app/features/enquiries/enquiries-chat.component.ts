@@ -33,8 +33,15 @@ interface EnquiryMessageApi {
   senderName: string;
   body: string;
   stickerId?: string | null;
+  gifUrl?: string | null;
   wasMasked: boolean;
   createdAt: string;
+}
+
+interface ChatGifItem {
+  id: string;
+  title: string;
+  url: string;
 }
 
 interface ChatSticker {
@@ -53,6 +60,10 @@ const CHAT_STICKERS: ChatSticker[] = [
   { id: 'star-student', emoji: '🌟', label: 'Great progress!', anim: 'pop' },
   { id: 'trophy-top', emoji: '🏆', label: 'Exam ready!', anim: 'bounce' },
   { id: 'party-confirmed', emoji: '🎉', label: 'Confirmed!', anim: 'pop' },
+  { id: 'clap-bravo', emoji: '👏', label: 'Well done!', anim: 'bounce' },
+  { id: 'notes-pen', emoji: '✍️', label: 'Notes shared', anim: 'wiggle' },
+  { id: 'target-goal', emoji: '🎯', label: 'On target!', anim: 'pulse' },
+  { id: 'smile-thanks', emoji: '🙏', label: 'Thank you!', anim: 'pop' },
 ];
 
 @Component({
@@ -160,6 +171,16 @@ const CHAT_STICKERS: ChatSticker[] = [
                 @for (m of messages(); track m._id) {
                   @if (m.senderName === 'TutorFinder System') {
                     <div class="system-pill">{{ m.body }}</div>
+                  } @else if (m.gifUrl) {
+                    <div class="bubble-wrap" [class.mine]="m.senderUserId === currentUserId()">
+                      <div class="gif-bubble" [class.mine]="m.senderUserId === currentUserId()">
+                        <img [src]="m.gifUrl" [alt]="m.body || 'GIF'" class="chat-gif" loading="lazy" />
+                        <div class="msg-foot sticker-foot">
+                          <span>{{ m.senderUserId === currentUserId() ? 'You' : m.senderName }}</span>
+                          <span>· {{ m.createdAt | date: 'shortTime' }}</span>
+                        </div>
+                      </div>
+                    </div>
                   } @else if (m.stickerId && getSticker(m.stickerId)) {
                     @let st = getSticker(m.stickerId)!;
                     <div class="bubble-wrap" [class.mine]="m.senderUserId === currentUserId()">
@@ -190,19 +211,54 @@ const CHAT_STICKERS: ChatSticker[] = [
               </div>
 
               @if (stickerPickerOpen()) {
-                <div class="sticker-tray" role="region" aria-label="Stickers and animated reactions">
+                <div class="sticker-tray" role="region" aria-label="GIFs and Stickers">
                   <div class="tray-head">
-                    <strong>Stickers &amp; Animated Reactions</strong>
-                    <button type="button" class="tray-close" (click)="stickerPickerOpen.set(false)">Close</button>
-                  </div>
-                  <div class="sticker-grid">
-                    @for (st of stickers; track st.id) {
-                      <button type="button" class="sticker-btn" (click)="sendSticker(st)">
-                        <span class="sticker-emoji sm" [attr.data-anim]="st.anim">{{ st.emoji }}</span>
-                        <span>{{ st.label }}</span>
+                    <div class="tray-tabs">
+                      <button
+                        type="button"
+                        class="tray-tab"
+                        [class.active]="pickerTab() === 'gifs'"
+                        (click)="switchPickerTab('gifs')"
+                      >
+                        GIFs
                       </button>
-                    }
+                      <button
+                        type="button"
+                        class="tray-tab"
+                        [class.active]="pickerTab() === 'stickers'"
+                        (click)="switchPickerTab('stickers')"
+                      >
+                        Stickers
+                      </button>
+                    </div>
+                    <input
+                      type="search"
+                      class="tray-search"
+                      [value]="mediaSearch()"
+                      (input)="onMediaSearch($any($event.target).value)"
+                      [placeholder]="pickerTab() === 'gifs' ? 'Search GIFs...' : 'Filter stickers...'"
+                    />
+                    <button type="button" class="tray-close" (click)="stickerPickerOpen.set(false)">✕</button>
                   </div>
+
+                  @if (pickerTab() === 'gifs') {
+                    <div class="gif-grid">
+                      @for (g of gifs(); track g.id) {
+                        <button type="button" class="gif-btn" (click)="sendGif(g)">
+                          <img [src]="g.url" [alt]="g.title" loading="lazy" />
+                        </button>
+                      }
+                    </div>
+                  } @else {
+                    <div class="sticker-grid">
+                      @for (st of filteredStickers(); track st.id) {
+                        <button type="button" class="sticker-btn" (click)="sendSticker(st)">
+                          <span class="sticker-emoji sm" [attr.data-anim]="st.anim">{{ st.emoji }}</span>
+                          <span>{{ st.label }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
                 </div>
               }
 
@@ -272,14 +328,24 @@ const CHAT_STICKERS: ChatSticker[] = [
     .msg-foot { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 10px; opacity: 0.78; }
     .masked-tag { background: #fee2e2; color: #b91c1c; font-weight: 800; padding: 1px 6px; border-radius: 8px; opacity: 1; }
     .sticker-bubble { background: var(--white); border: 1px solid var(--line); border-radius: 18px; padding: 12px 16px; display: grid; justify-items: center; gap: 4px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05); }
-    .sticker-bubble.mine { background: var(--purple-soft); border-color: #d9d5ff; }
+    .sticker-bubble.mine, .gif-bubble.mine { background: var(--purple-soft); border-color: #d9d5ff; }
+    .gif-bubble { background: var(--white); border: 1px solid var(--line); border-radius: 16px; padding: 6px; display: grid; gap: 4px; max-width: 240px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05); }
+    .chat-gif { width: 100%; max-height: 180px; object-fit: cover; border-radius: 12px; display: block; }
     .sticker-emoji { font-size: 40px; line-height: 1.1; display: inline-block; }
     .sticker-emoji.sm { font-size: 26px; }
     .sticker-label { font-size: 12px; font-weight: 700; color: var(--ink); }
-    .sticker-foot { color: var(--muted); opacity: 1; }
-    .sticker-tray { background: var(--white); border-top: 1px solid var(--line); padding: 12px 16px; display: grid; gap: 10px; }
-    .tray-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
-    .tray-close { border: 0; background: transparent; color: var(--purple); font-weight: 700; cursor: pointer; }
+    .sticker-foot { color: var(--muted); opacity: 1; padding: 0 4px; }
+    .sticker-tray { background: var(--white); border-top: 1px solid var(--line); padding: 10px 14px; display: grid; gap: 10px; max-height: 250px; overflow-y: auto; }
+    .tray-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .tray-tabs { display: flex; gap: 4px; background: var(--bg); padding: 3px; border-radius: 8px; }
+    .tray-tab { border: 0; background: transparent; padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; }
+    .tray-tab.active { background: var(--white); color: var(--purple); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08); }
+    .tray-search { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; background: var(--bg); }
+    .tray-close { border: 0; background: transparent; color: var(--muted); font-weight: 700; cursor: pointer; font-size: 14px; padding: 4px; }
+    .gif-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .gif-btn { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; padding: 0; height: 82px; cursor: pointer; background: var(--bg); }
+    .gif-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gif-btn:hover { border-color: var(--purple); }
     .sticker-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
     .sticker-btn { border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 8px 6px; display: grid; justify-items: center; gap: 3px; font-size: 11px; font-weight: 600; cursor: pointer; }
     .sticker-btn:hover { border-color: var(--purple); background: var(--purple-soft); }
@@ -316,6 +382,9 @@ export class EnquiriesChatComponent implements OnDestroy {
   readonly sending = signal(false);
   readonly confirming = signal(false);
   readonly stickerPickerOpen = signal(false);
+  readonly pickerTab = signal<'gifs' | 'stickers'>('gifs');
+  readonly mediaSearch = signal('');
+  readonly gifs = signal<ChatGifItem[]>([]);
   readonly stickers = CHAT_STICKERS;
   readonly maskNotice = signal('');
   readonly enquiries = signal<EnquiryRecordApi[]>([]);
@@ -330,6 +399,7 @@ export class EnquiriesChatComponent implements OnDestroy {
 
   constructor() {
     this.loadEnquiries();
+    this.loadGifs('');
     this.pollHandle = setInterval(() => {
       this.refreshEnquiriesList();
       const active = this.activeEnquiry();
@@ -420,6 +490,54 @@ export class EnquiriesChatComponent implements OnDestroy {
             }
           }
         },
+      });
+  }
+
+  switchPickerTab(tab: 'gifs' | 'stickers'): void {
+    this.pickerTab.set(tab);
+    if (tab === 'gifs' && this.gifs().length === 0) {
+      this.loadGifs(this.mediaSearch());
+    }
+  }
+
+  onMediaSearch(q: string): void {
+    this.mediaSearch.set(q);
+    if (this.pickerTab() === 'gifs') {
+      this.loadGifs(q);
+    }
+  }
+
+  filteredStickers(): ChatSticker[] {
+    const q = this.mediaSearch().trim().toLowerCase();
+    if (!q) return this.stickers;
+    return this.stickers.filter((s) => s.label.toLowerCase().includes(q));
+  }
+
+  private loadGifs(q: string): void {
+    this.api
+      .get<{ items: ChatGifItem[] }>(`/enquiries/gifs?q=${encodeURIComponent(q.trim())}`)
+      .subscribe({
+        next: (res) => this.gifs.set(res.items ?? []),
+      });
+  }
+
+  sendGif(gif: ChatGifItem): void {
+    const active = this.activeEnquiry();
+    if (!active || this.sending()) return;
+    this.sending.set(true);
+    this.stickerPickerOpen.set(false);
+    this.api
+      .post<{ message: EnquiryMessageApi }>(`/enquiries/${active._id}/messages`, {
+        gifUrl: gif.url,
+        body: gif.title,
+      })
+      .subscribe({
+        next: (res) => {
+          this.sending.set(false);
+          this.messages.update((list) => [...list, res.message]);
+          this.scrollToBottom();
+        },
+        error: () => this.sending.set(false),
       });
   }
 
