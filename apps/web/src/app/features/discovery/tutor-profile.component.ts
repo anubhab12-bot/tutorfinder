@@ -366,7 +366,7 @@ interface PublicTutorApiResponse {
                 <div>
                   <h2>Batch Seat Booking</h2>
                   <p class="muted small">
-                    Join within <strong>3 months</strong> from start date. Carryover seats are locked; green seats are open.
+                    Admission open for the first <strong>3 months</strong>. Students who book a seat must join from the tuition start date.
                   </p>
                 </div>
                 @if (isOwnProfile()) {
@@ -440,7 +440,12 @@ interface PublicTutorApiResponse {
                       [class.active]="activeBatch()?.batchId === b.batchId"
                       (click)="selectBatch(b.batchId)"
                     >
-                      <strong>{{ b.batchName }}</strong>
+                      <div class="batch-tab-top">
+                        <strong>{{ b.batchName }}</strong>
+                        @if (availableSeatCount(b) === 0) {
+                          <span class="batch-full-pill">FULL</span>
+                        }
+                      </div>
                       <span>{{ b.daysPerWeek }} days/wk · {{ b.scheduleDays }}</span>
                     </button>
                   }
@@ -449,13 +454,22 @@ interface PublicTutorApiResponse {
                 @if (activeBatch(); as b) {
                   <div class="window-bar">
                     <span>
-                      <strong>{{ b.bookingStartDate | date: 'mediumDate' }}</strong> →
+                      Admission: <strong>{{ b.bookingStartDate | date: 'mediumDate' }}</strong> →
                       <strong>{{ b.bookingEndDate | date: 'mediumDate' }}</strong>
-                      (3 mo)
+                      (3 mo) · Tuition starts <strong>{{ b.bookingStartDate | date: 'mediumDate' }}</strong>
                     </span>
                     <div class="window-actions">
-                      <span class="window-pill" [class.closed]="!isBatchWindowOpen(b)">
-                        {{ isBatchWindowOpen(b) ? 'Open' : 'Closed' }}
+                      <span
+                        class="window-pill"
+                        [class.closed]="!isBatchWindowOpen(b) || availableSeatCount(b) === 0"
+                      >
+                        {{
+                          availableSeatCount(b) === 0
+                            ? 'Batch Full'
+                            : isBatchWindowOpen(b)
+                              ? 'Open'
+                              : 'Closed'
+                        }}
                       </span>
                       @if (isOwnProfile()) {
                         <button type="button" class="edit-batch-btn" (click)="openEditBatch(b)">
@@ -464,6 +478,12 @@ interface PublicTutorApiResponse {
                       }
                     </div>
                   </div>
+
+                  @if (availableSeatCount(b) === 0) {
+                    <div class="batch-full-banner">
+                      <strong>This batch is full.</strong> All seats have been booked. Please select another batch or send an enquiry to join the waitlist.
+                    </div>
+                  }
 
                   <div class="bms-stage">
                     <div class="whiteboard">WHITEBOARD · {{ b.daysPerWeek }} DAYS/WEEK</div>
@@ -604,6 +624,9 @@ interface PublicTutorApiResponse {
     .batch-editor label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; }
     .batch-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
     .batch-tab { text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 10px 14px; display: grid; gap: 2px; cursor: pointer; font-size: 12px; }
+    .batch-tab-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .batch-full-pill { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #fee2e2; color: #b91c1c; }
+    .batch-full-banner { margin-bottom: 12px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 10px 12px; border-radius: 10px; font-size: 12px; }
     .batch-tab.active { border-color: var(--purple); background: var(--purple-soft); color: var(--purple); }
     .window-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; margin-bottom: 12px; padding: 9px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
     .window-pill { font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 20px; background: var(--green-soft); color: var(--green); }
