@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ChildRequirement, UserRole } from '@tutorfinder/contracts';
 import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
+import { FirebasePhoneAuthService } from '../../core/services/firebase-phone-auth.service';
 import { StateBannerComponent } from '../../shared/components/state-banner.component';
 
 interface AuthResponse {
@@ -90,10 +91,17 @@ interface TutorMeResponse {
         } @else {
           <form [formGroup]="otpForm" (ngSubmit)="verifyOtp()">
             <label>
+              <span>Workspace role (for new accounts)</span>
+              <select formControlName="role" class="field">
+                <option [value]="UserRole.PARENT">Parent / Guardian</option>
+                <option [value]="UserRole.TUTOR">Tutor</option>
+              </select>
+            </label>
+            <label>
               <span>Mobile number</span>
               <div class="inline-row">
                 <input type="tel" formControlName="phone" class="field" placeholder="+91 98765 43210" />
-                <button type="button" class="btn btn-outline" (click)="sendOtp()">
+                <button type="button" class="btn btn-outline" [disabled]="loading()" (click)="sendOtp()">
                   {{ otpSent() ? 'Resend' : 'Send OTP' }}
                 </button>
               </div>
@@ -103,10 +111,11 @@ interface TutorMeResponse {
                 <span>6-digit OTP</span>
                 <input type="text" formControlName="otp" maxlength="6" class="field" placeholder="Enter 6-digit OTP" />
               </label>
-              <button type="submit" class="btn btn-primary full" [disabled]="otpForm.invalid">
-                Verify &amp; Sign in
+              <button type="submit" class="btn btn-primary full" [disabled]="otpForm.invalid || loading()">
+                {{ loading() ? 'Verifying...' : 'Verify & Sign in' }}
               </button>
             }
+            <div id="recaptcha-container"></div>
           </form>
         }
 
@@ -140,6 +149,7 @@ export class LoginComponent {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthStore);
+  private readonly firebasePhone = inject(FirebasePhoneAuthService);
   private readonly router = inject(Router);
   readonly UserRole = UserRole;
 
@@ -155,6 +165,7 @@ export class LoginComponent {
   });
 
   readonly otpForm = this.fb.nonNullable.group({
+    role: [UserRole.PARENT as UserRole.PARENT | UserRole.TUTOR, Validators.required],
     phone: ['', [Validators.required, Validators.minLength(10)]],
     otp: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(6)]],
   });
@@ -180,62 +191,61 @@ export class LoginComponent {
     this.router.navigateByUrl('/parent/onboarding');
   }
 
-  sendOtp(): void {
+  async sendOtp(): Promise<void> {
     if (this.otpForm.controls.phone.invalid || this.loading()) {
       this.statusMessage.set('Enter a valid mobile number first.');
+      return;
+    }
+    if (!this.firebasePhone.isConfigured()) {
+      this.statusMessage.set(
+        'Firebase Phone Auth is ready — add your Firebase Web config (apiKey, authDomain, projectId, appId) and FIREBASE_PROJECT_ID on Render to send real SMS OTPs.',
+      );
       return;
     }
     const phone = this.otpForm.controls.phone.value.trim();
     this.loading.set(true);
     this.statusMessage.set('');
-    this.api
-      .post<{ sent: boolean; expiresInSeconds: number; devNote?: string }>(
-        '/auth/mobile/request-otp',
-        { phone },
-      )
-      .subscribe({
-        next: (res) => {
-          this.loading.set(false);
-          this.otpSent.set(true);
-          this.statusMessage.set(
-            res.devNote ??
-              'OTP requested. Check your SMS messages (if SMS_PROVIDER is not configured on Render, real SMS delivery is disabled).',
-          );
-        },
-        error: (err: { error?: { message?: string | string[] } }) => {
-          this.loading.set(false);
-          const msg = err?.error?.message;
-          this.statusMessage.set(
-            Array.isArray(msg)
-              ? msg.join(', ')
-              : (msg ?? 'Could not request OTP. Please try again.'),
-          );
-        },
-      });
+    try {
+      await this.firebasePhone.sendOtp(phone, 'recaptcha-container');
+      this.loading.set(false);
+      this.otpSent.set(true);
+      this.statusMessage.set('SMS OTP sent via Firebase. Enter the 6-digit code below.');
+    } catch (err: unknown) {
+      this.loading.set(false);
+      const msg = err instanceof Error ? err.message : 'Failed to send SMS OTP.';
+      this.statusMessage.set(msg);
+    }
   }
 
-  verifyOtp(): void {
+  async verifyOtp(): Promise<void> {
     if (this.otpForm.invalid || this.loading()) return;
-    const { phone, otp } = this.otpForm.getRawValue();
+    const { otp, role } = this.otpForm.getRawValue();
     this.loading.set(true);
     this.statusMessage.set('');
-    this.api
-      .post<AuthResponse>('/auth/mobile/verify-otp', {
-        phone: phone.trim(),
-        otp: otp.trim(),
-      })
-      .subscribe({
-        next: (res) => this.handleAuthenticatedUser(res),
-        error: (err: { error?: { message?: string | string[] } }) => {
-          this.loading.set(false);
-          const msg = err?.error?.message;
-          this.statusMessage.set(
-            Array.isArray(msg)
-              ? msg.join(', ')
-              : (msg ?? 'Invalid or expired OTP.'),
-          );
-        },
-      });
+    try {
+      const idToken = await this.firebasePhone.verifyOtp(otp);
+      this.api
+        .post<AuthResponse>('/auth/firebase-phone', {
+          idToken,
+          role,
+        })
+        .subscribe({
+          next: (res) => this.handleAuthenticatedUser(res),
+          error: (err: { error?: { message?: string | string[] } }) => {
+            this.loading.set(false);
+            const msg = err?.error?.message;
+            this.statusMessage.set(
+              Array.isArray(msg)
+                ? msg.join(', ')
+                : (msg ?? 'Could not verify Firebase phone token.'),
+            );
+          },
+        });
+    } catch (err: unknown) {
+      this.loading.set(false);
+      const msg = err instanceof Error ? err.message : 'Invalid or expired OTP.';
+      this.statusMessage.set(msg);
+    }
   }
 
   submitEmail(): void {
