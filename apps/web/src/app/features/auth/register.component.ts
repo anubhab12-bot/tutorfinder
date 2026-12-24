@@ -39,18 +39,9 @@ interface AuthResponse {
           <tf-state-banner kind="error" title="Could not register" [message]="errorMessage()" />
         }
 
-        <div class="quick-auth">
-          <button type="button" class="btn btn-outline" (click)="googleSignup()">
-            Continue with Google
-          </button>
-          <a
-            routerLink="/login"
-            [queryParams]="{ mode: 'mobile', role: form.controls.role.value }"
-            class="btn btn-outline"
-          >
-            Sign up with Mobile OTP
-          </a>
-        </div>
+        <button type="button" class="btn btn-outline full" (click)="googleSignup()">
+          Continue with Google
+        </button>
 
         <form [formGroup]="form" (ngSubmit)="submit()">
           @if (tutorOnly()) {
@@ -155,7 +146,7 @@ interface AuthResponse {
     .form-wrap { max-width: 560px; margin: 44px auto; padding: 0 16px; }
     .form-card { padding: 30px; box-shadow: var(--shadow); display: grid; gap: 16px; }
     h1 { font-size: 26px; }
-    .quick-auth, .role-grid, .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .role-grid, .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     form { display: grid; gap: 14px; }
     .role-card { text-align: left; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--white); cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
     .role-card span { font-size: 12px; color: var(--muted); }
@@ -170,7 +161,7 @@ interface AuthResponse {
     .footer-note { text-align: center; margin: 0; }
     .link { color: var(--purple); font-weight: 700; }
     .muted { color: var(--muted); }
-    @media (max-width: 640px) { .two-col, .role-grid, .quick-auth { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .two-col, .role-grid { grid-template-columns: 1fr; } }
   `,
 })
 export class RegisterComponent {
