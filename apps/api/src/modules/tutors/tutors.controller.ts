@@ -59,6 +59,7 @@ import {
 import { buildDescriptiveTutorBio } from './bio-generator.util';
 import { EnquiryDocument, EnquiryEntity } from '../enquiries/enquiry.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { promoteSeatToNextClass } from './seat-promotion.util';
 import { TutorProfileDocument, TutorProfileEntity } from './tutor.schema';
 
 class UpsertBatchDto {
@@ -1003,6 +1004,76 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
     }
 
     return this.mapPublicBatches(profile.batches);
+  }
+
+  @Post('batches/:batchId/seats/:seatNumber/promote')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.TUTOR)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Promote & carry over an enrolled student seat to the next class batch' })
+  async promoteSeat(
+    @Req() req: AuthenticatedRequest,
+    @Param('batchId') batchId: string,
+    @Param('seatNumber') seatNumberStr: string,
+    @Body() body?: { targetBatchId?: string; targetClassLevel?: string },
+  ) {
+    const seatNumber = Number(seatNumberStr);
+    const profile = await this.tutorModel.findOne({ userId: req.user!.sub });
+    if (!profile) throw new NotFoundException('Tutor profile not found.');
+
+    const fromBatch = profile.batches.find((b) => b.batchId === batchId);
+    const waitlist = [...(fromBatch?.waitlistUserIds ?? [])];
+
+    let result;
+    try {
+      result = promoteSeatToNextClass(profile.batches, batchId, seatNumber, {
+        targetBatchId: body?.targetBatchId?.trim() || undefined,
+        targetClassLevel: body?.targetClassLevel?.trim() || undefined,
+      });
+    } catch (err) {
+      throw new NotFoundException(
+        err instanceof Error ? err.message : 'Unable to promote seat.',
+      );
+    }
+
+    if (fromBatch) {
+      fromBatch.milestoneFullNotified = false;
+      fromBatch.waitlistUserIds = [];
+    }
+    profile.markModified('batches');
+    await profile.save();
+
+    if (this.notifications) {
+      await this.notifications.syncTutorBatchMilestones(req.user!.sub);
+      await this.notifications.notifyUser(result.parentUserId, {
+        type: 'SEAT_BOOKED',
+        title: `Promoted & carried over to ${result.nextClassLevel}`,
+        body: `${profile.displayName} carried over ${result.studentName} from ${result.fromBatchName} to ${result.targetBatchName} (Seat S${result.assignedSeatNumber}).`,
+        link: `/tutor/${String(profile._id)}`,
+      });
+      await Promise.all(
+        waitlist.map((pId) =>
+          this.notifications!.notifyUser(pId, {
+            type: 'WAITLIST_SEAT_OPEN',
+            title: `Seat opened in ${result.fromBatchName}`,
+            body: `A seat just opened in ${profile.displayName}'s ${result.fromBatchName}. Book now!`,
+            link: `/tutor/${String(profile._id)}`,
+          }),
+        ),
+      );
+    }
+
+    return {
+      batches: this.mapPublicBatches(profile.batches),
+      promotion: {
+        studentName: result.studentName,
+        fromBatchName: result.fromBatchName,
+        targetBatchName: result.targetBatchName,
+        assignedSeatNumber: result.assignedSeatNumber,
+        nextClassLevel: result.nextClassLevel,
+        createdNewBatch: result.createdNewBatch,
+      },
+    };
   }
 
   @Post('batches/:batchId/announce')
