@@ -83,7 +83,7 @@ export class AuthService implements OnModuleInit {
     const accessToken = signJwt(
       { ...payload, type: 'access' },
       this.accessSecret,
-      15 * 60,
+      7 * 24 * 60 * 60,
     );
     const refreshToken = signJwt(
       { ...payload, type: 'refresh' },
