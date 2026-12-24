@@ -811,19 +811,41 @@ interface TutorMetricsApiResponse {
                             <span>Set when to ask enrolled guardians (Yes / No)</span>
                           }
                         </p>
-                        <input
-                          #carryDateInput
-                          type="datetime-local"
-                          class="field"
-                          [value]="formatDateTimeInput(b.carryoverAskDate)"
-                          aria-label="Carryover poll schedule date and time"
-                        />
+                        <div class="poll-datetime-grid">
+                          <label class="poll-field">
+                            <span>Date</span>
+                            <input
+                              #carryDateInput
+                              type="date"
+                              class="field poll-input"
+                              [value]="formatDatePart(b.carryoverAskDate)"
+                              aria-label="Carryover poll date"
+                            />
+                          </label>
+                          <label class="poll-field">
+                            <span>Time</span>
+                            <input
+                              #carryTimeInput
+                              type="time"
+                              class="field poll-input"
+                              [value]="formatTimePart(b.carryoverAskDate) || '09:00'"
+                              aria-label="Carryover poll time"
+                            />
+                          </label>
+                        </div>
                         <div class="poll-actions">
                           <button
                             type="button"
                             class="btn btn-outline"
                             [disabled]="savingCarryoverSchedule()"
-                            (click)="saveCarryoverSchedule(b.batchId, carryDateInput.value)"
+                            (click)="
+                              saveCarryoverSchedule(
+                                b.batchId,
+                                carryDateInput.value
+                                  ? carryDateInput.value + 'T' + (carryTimeInput.value || '09:00')
+                                  : ''
+                              )
+                            "
                           >
                             {{ savingCarryoverSchedule() ? 'Saving...' : 'Schedule' }}
                           </button>
@@ -1167,6 +1189,9 @@ interface TutorMetricsApiResponse {
     .poll-stat { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
     .poll-stat.yes { background: var(--green-soft); color: var(--green); }
     .poll-stat.no { background: var(--white); color: var(--muted); border: 1px solid var(--line); }
+    .poll-datetime-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px; }
+    .poll-field { display: grid; gap: 4px; font-size: 11px; font-weight: 700; color: var(--muted); }
+    .poll-input { padding: 8px 10px; font-size: 13px; border-radius: 9px; background: var(--white); }
     .poll-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .carryover-yn-row { display: flex; gap: 8px; flex-wrap: wrap; }
     .release-btn { border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
@@ -1768,14 +1793,25 @@ export class TutorProfileComponent {
       });
   }
 
-  formatDateTimeInput(raw?: string): string {
+  formatDatePart(raw?: string): string {
     if (!raw) return '';
-    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) return raw;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return `${raw}T09:00`;
+    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+      const d = new Date(raw);
+      if (!Number.isNaN(d.getTime()) && raw.includes('T')) {
+        const pad = (n: number) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      }
+      return raw.slice(0, 10);
+    }
+    return '';
+  }
+
+  formatTimePart(raw?: string): string {
+    if (!raw || !raw.includes('T')) return '';
     const d = new Date(raw);
     if (Number.isNaN(d.getTime())) return '';
     const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   saveCarryoverSchedule(batchId: string, carryoverAskDate: string): void {
