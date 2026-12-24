@@ -466,15 +466,22 @@ interface TutorMetricsApiResponse {
                         class="cal-day"
                         [class.selected]="selectedCalendarDate() === cell.iso"
                         [class.has-open]="cell.openCount > 0"
-                        [class.has-booked]="cell.openCount === 0 && cell.bookedCount > 0"
+                        [class.has-blocked]="cell.openCount === 0 && cell.blockedCount > 0"
+                        [class.has-booked]="cell.openCount === 0 && cell.blockedCount === 0 && cell.bookedCount > 0"
                         (click)="selectedCalendarDate.set(cell.iso)"
                       >
                         <span>{{ cell.day }}</span>
-                        @if (cell.openCount > 0) {
-                          <i class="cal-dot open"></i>
-                        } @else if (cell.bookedCount > 0) {
-                          <i class="cal-dot booked"></i>
-                        }
+                        <span class="cal-dots">
+                          @if (cell.openCount > 0) {
+                            <i class="cal-dot open"></i>
+                          }
+                          @if (cell.blockedCount > 0) {
+                            <i class="cal-dot blocked"></i>
+                          }
+                          @if (cell.bookedCount > 0) {
+                            <i class="cal-dot booked"></i>
+                          }
+                        </span>
                       </button>
                     }
                   }
@@ -518,9 +525,27 @@ interface TutorMetricsApiResponse {
                 }
 
                 <div class="cal-slots-list">
-                  <strong>Slots on {{ selectedCalendarDate() }}</strong>
-                  @if (slotsForSelectedDate().length === 0) {
-                    <p class="muted small">No tuition slots scheduled on this date.</p>
+                  <strong>Schedule &amp; Reminders on {{ selectedCalendarDate() }}</strong>
+                  @let autoBlocked = blockedBatchesForDate(selectedCalendarDate());
+                  @for (bb of autoBlocked; track bb.batchId) {
+                    <div class="cal-slot-row blocked">
+                      <div>
+                        <strong>{{ bb.timeLabel }}</strong>
+                        <span class="muted small"> · {{ bb.batchName }}</span>
+                        <span class="slot-blocked-tag">Batch Blocked</span>
+                      </div>
+                      <a
+                        [href]="googleCalendarReminderUrl(selectedCalendarDate(), bb.batchName, bb.timeLabel)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn btn-outline cal-book-btn"
+                      >
+                        + Reminder
+                      </a>
+                    </div>
+                  }
+                  @if (slotsForSelectedDate().length === 0 && autoBlocked.length === 0) {
+                    <p class="muted small">No tuition slots or batch classes on this date.</p>
                   } @else {
                     @for (sl of slotsForSelectedDate(); track sl.slotId) {
                       <div class="cal-slot-row">
@@ -1343,10 +1368,15 @@ interface TutorMetricsApiResponse {
     .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 6px; }
     .cal-day { height: 38px; border: 1px solid var(--line); background: var(--white); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--ink); }
     .cal-day.has-open { border-color: #a7f3d0; background: #f0fdf4; }
+    .cal-day.has-blocked { border-color: #fed7aa; background: #fffbeb; }
     .cal-day.selected { border-color: var(--purple); background: var(--purple-soft); color: var(--purple); font-weight: 800; }
+    .cal-dots { display: inline-flex; gap: 3px; align-items: center; }
     .cal-dot { width: 5px; height: 5px; border-radius: 50%; display: block; }
     .cal-dot.open { background: #10b981; }
+    .cal-dot.blocked { background: #f59e0b; }
     .cal-dot.booked { background: #9ca3af; }
+    .cal-slot-row.blocked { background: #fffbeb; border-color: #fde68a; }
+    .slot-blocked-tag { display: inline-block; margin-left: 8px; font-size: 11px; font-weight: 700; color: #92400e; background: #fef3c7; padding: 2px 8px; border-radius: 999px; }
     .cal-add-box { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); display: grid; gap: 8px; }
     .cal-add-grid { display: grid; grid-template-columns: 1fr 1fr 1.5fr auto; gap: 8px; }
     .cal-slots-list { margin-top: 12px; display: grid; gap: 8px; }
@@ -2118,6 +2148,7 @@ export class TutorProfileComponent {
     day: number;
     iso: string;
     openCount: number;
+    blockedCount: number;
     bookedCount: number;
   } | null)[] {
     const monthStart = this.calendarMonth();
@@ -2132,6 +2163,7 @@ export class TutorProfileComponent {
       day: number;
       iso: string;
       openCount: number;
+      blockedCount: number;
       bookedCount: number;
     } | null)[] = [];
     for (let i = 0; i < firstWeekday; i++) {
@@ -2144,10 +2176,59 @@ export class TutorProfileComponent {
         day: d,
         iso,
         openCount: daySlots.filter((s) => !s.bookedByParentId).length,
+        blockedCount: this.blockedBatchesForDate(iso).length,
         bookedCount: daySlots.filter((s) => Boolean(s.bookedByParentId)).length,
       });
     }
     return cells;
+  }
+
+  blockedBatchesForDate(
+    isoDate: string,
+  ): { batchId: string; batchName: string; timeLabel: string }[] {
+    const batches = this.tutor()?.batches ?? [];
+    if (!isoDate) return [];
+    const dayOfWeek = new Date(`${isoDate}T00:00:00`).getDay();
+    const dayMap: [RegExp, number][] = [
+      [/\bsun(?:day)?\b/i, 0],
+      [/\bmon(?:day)?\b/i, 1],
+      [/\btue(?:sday)?\b/i, 2],
+      [/\bwed(?:nesday)?\b/i, 3],
+      [/\bthu(?:rsday)?\b/i, 4],
+      [/\bfri(?:day)?\b/i, 5],
+      [/\bsat(?:urday)?\b/i, 6],
+    ];
+
+    const hits: { batchId: string; batchName: string; timeLabel: string }[] = [];
+    for (const b of batches) {
+      const activeFrom = b.tuitionStartDate || b.bookingStartDate || '';
+      if (activeFrom && isoDate < activeFrom) continue;
+      const sched = b.scheduleDays || '';
+      const matchedDays = dayMap
+        .filter(([rx]) => rx.test(sched))
+        .map(([, d]) => d);
+      if (!matchedDays.includes(dayOfWeek)) continue;
+      const timeMatch = sched.match(/\b\d{1,2}:\d{2}\s*(?:AM|PM)?\b/i);
+      hits.push({
+        batchId: b.batchId,
+        batchName: b.batchName,
+        timeLabel: timeMatch?.[0] ?? sched,
+      });
+    }
+    return hits;
+  }
+
+  googleCalendarReminderUrl(
+    isoDate: string,
+    batchName: string,
+    timeLabel: string,
+  ): string {
+    const compactDate = isoDate.replace(/-/g, '');
+    const title = encodeURIComponent(`Tuition: ${batchName} (${timeLabel})`);
+    const details = encodeURIComponent(
+      `TutorFinder scheduled batch reminder for ${batchName} at ${timeLabel}.`,
+    );
+    return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${compactDate}/${compactDate}&details=${details}`;
   }
 
   slotsForSelectedDate(): TuitionSlotView[] {
