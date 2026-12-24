@@ -185,7 +185,12 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
                     <span class="muted"> / month</span>
                     <span class="score">Match {{ t.rankingScore }}/100</span>
                   </div>
-                  <a [routerLink]="['/tutor', t.id]" class="btn btn-primary">View Profile</a>
+                  <a
+                    [routerLink]="auth.isAuthenticated() ? ['/tutor', t.id] : ['/login']"
+                    class="btn btn-primary"
+                  >
+                    {{ auth.isAuthenticated() ? 'View Profile →' : 'Sign in to view →' }}
+                  </a>
                 </div>
               </article>
             }
@@ -261,7 +266,7 @@ import { StateBannerComponent } from '../../shared/components/state-banner.compo
 })
 export class FindTutorsComponent implements OnInit {
   readonly catalog = inject(TutorCatalogService);
-  private readonly auth = inject(AuthStore);
+  readonly auth = inject(AuthStore);
   private readonly route = inject(ActivatedRoute);
 
   readonly HOME_VISIT = TeachingArrangement.HOME_VISIT;
