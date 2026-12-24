@@ -130,7 +130,7 @@ const CHAT_STICKERS: ChatSticker[] = [
                     </div>
                     <div class="wa-thread-bottom">
                       <span class="wa-thread-sub">{{ e.subject }} · {{ e.classLevel }}</span>
-                      @if (e.quotedFeeAmount) {
+                      @if (!isTutor() && e.quotedFeeAmount) {
                         <span class="wa-thread-fee">₹{{ e.quotedFeeAmount }}/mo</span>
                       }
                     </div>
@@ -159,8 +159,8 @@ const CHAT_STICKERS: ChatSticker[] = [
                     <p class="wa-partner-sub">
                       {{ active.subject }} · {{ active.classLevel }} ·
                       {{ active.arrangement === 'HOME_VISIT' ? 'Home visit' : 'Tutor location' }}
-                      @if (active.quotedFeeAmount) {
-                        <span> · ₹{{ active.quotedFeeAmount }}</span>
+                      @if (!isTutor() && active.quotedFeeAmount) {
+                        <span> · ₹{{ active.quotedFeeAmount }}/mo</span>
                       }
                     </p>
                   </div>
