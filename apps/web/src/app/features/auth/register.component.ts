@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { UserRole } from '@tutorfinder/contracts';
 import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
@@ -26,9 +26,13 @@ interface AuthResponse {
   template: `
     <section class="form-wrap">
       <div class="card form-card">
-        <h1>Create your TutorFinder account</h1>
+        <h1>{{ tutorOnly() ? 'Create your Tutor account' : 'Create your TutorFinder account' }}</h1>
         <p class="muted">
-          Quick sign-up — parents add location and children's details right after creating an account.
+          @if (tutorOnly()) {
+            Quick sign-up — add your qualifications, subjects, fees, and teaching location right after.
+          } @else {
+            Quick sign-up — parents add location and children's details right after creating an account.
+          }
         </p>
 
         @if (errorMessage()) {
@@ -43,26 +47,33 @@ interface AuthResponse {
         </div>
 
         <form [formGroup]="form" (ngSubmit)="submit()">
-          <div class="role-grid">
-            <button
-              type="button"
-              class="role-card"
-              [class.selected]="form.controls.role.value === UserRole.PARENT"
-              (click)="form.controls.role.setValue(UserRole.PARENT)"
-            >
-              <strong>Parent / Guardian</strong>
-              <span>Find verified nearby tutors</span>
-            </button>
-            <button
-              type="button"
-              class="role-card"
-              [class.selected]="form.controls.role.value === UserRole.TUTOR"
-              (click)="form.controls.role.setValue(UserRole.TUTOR)"
-            >
+          @if (tutorOnly()) {
+            <div class="role-card selected">
               <strong>Tutor</strong>
-              <span>Create profile &amp; receive enquiries</span>
-            </button>
-          </div>
+              <span>Create your teaching profile &amp; receive parent enquiries</span>
+            </div>
+          } @else {
+            <div class="role-grid">
+              <button
+                type="button"
+                class="role-card"
+                [class.selected]="form.controls.role.value === UserRole.PARENT"
+                (click)="form.controls.role.setValue(UserRole.PARENT)"
+              >
+                <strong>Parent / Guardian</strong>
+                <span>Find verified nearby tutors</span>
+              </button>
+              <button
+                type="button"
+                class="role-card"
+                [class.selected]="form.controls.role.value === UserRole.TUTOR"
+                (click)="form.controls.role.setValue(UserRole.TUTOR)"
+              >
+                <strong>Tutor</strong>
+                <span>Create profile &amp; receive enquiries</span>
+              </button>
+            </div>
+          }
 
           <div class="two-col">
             <label>
@@ -131,9 +142,11 @@ export class RegisterComponent {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthStore);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly UserRole = UserRole;
 
+  readonly tutorOnly = signal(false);
   readonly saving = signal(false);
   readonly errorMessage = signal('');
 
@@ -145,6 +158,16 @@ export class RegisterComponent {
     pincode: ['', [Validators.pattern(/^\d{6}$/)]],
     role: [UserRole.PARENT, Validators.required],
   });
+
+  constructor() {
+    this.route.queryParamMap.subscribe((params) => {
+      const isTutor = params.get('role') === 'TUTOR';
+      this.tutorOnly.set(isTutor);
+      if (isTutor) {
+        this.form.controls.role.setValue(UserRole.TUTOR);
+      }
+    });
+  }
 
   googleSignup(): void {
     const role = this.form.controls.role.value;
