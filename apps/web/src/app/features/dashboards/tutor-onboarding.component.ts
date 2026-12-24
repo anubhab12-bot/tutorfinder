@@ -659,7 +659,9 @@ export class TutorOnboardingComponent {
 
     const token = this.auth.accessToken();
     if (!token || token.startsWith('preview-')) {
-      saveLocalAndNavigate(`tut-${Date.now()}`);
+      this.errorMessage.set(
+        'Your session is in preview mode or expired. Please log out and sign in with your Email & Password to save your tutor profile to the database.',
+      );
       return;
     }
 

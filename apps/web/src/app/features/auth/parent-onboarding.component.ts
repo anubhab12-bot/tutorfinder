@@ -425,7 +425,9 @@ export class ParentOnboardingComponent {
 
     const token = this.auth.accessToken();
     if (!token || token.startsWith('preview-')) {
-      finish();
+      this.errorMessage.set(
+        'Your session is in preview mode or expired. Please log out and sign in with your Email & Password to save to the database.',
+      );
       return;
     }
 

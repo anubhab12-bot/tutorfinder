@@ -181,37 +181,61 @@ export class LoginComponent {
   }
 
   sendOtp(): void {
-    if (this.otpForm.controls.phone.invalid) {
+    if (this.otpForm.controls.phone.invalid || this.loading()) {
       this.statusMessage.set('Enter a valid mobile number first.');
       return;
     }
-    this.otpSent.set(true);
-    this.statusMessage.set(
-      'Preview mode: OTP endpoint POST /api/v1/auth/mobile/request-otp is ready (connect SMS_PROVIDER for live SMS). Enter any 6 digits to preview.',
-    );
+    const phone = this.otpForm.controls.phone.value.trim();
+    this.loading.set(true);
+    this.statusMessage.set('');
+    this.api
+      .post<{ sent: boolean; expiresInSeconds: number; devNote?: string }>(
+        '/auth/mobile/request-otp',
+        { phone },
+      )
+      .subscribe({
+        next: (res) => {
+          this.loading.set(false);
+          this.otpSent.set(true);
+          this.statusMessage.set(
+            res.devNote ??
+              'OTP requested. Check your SMS messages (if SMS_PROVIDER is not configured on Render, real SMS delivery is disabled).',
+          );
+        },
+        error: (err: { error?: { message?: string | string[] } }) => {
+          this.loading.set(false);
+          const msg = err?.error?.message;
+          this.statusMessage.set(
+            Array.isArray(msg)
+              ? msg.join(', ')
+              : (msg ?? 'Could not request OTP. Please try again.'),
+          );
+        },
+      });
   }
 
   verifyOtp(): void {
-    if (this.otpForm.invalid) return;
-    const { phone } = this.otpForm.getRawValue();
-    const saved = this.auth.findSavedProfile(UserRole.PARENT, {
-      phone,
-      authProvider: 'MOBILE_OTP',
-    });
-    const user = saved ?? {
-      id: 'mobile-preview-user',
-      fullName: `Parent (${phone.slice(-4)})`,
-      phone,
-      role: UserRole.PARENT,
-      authProvider: 'MOBILE_OTP' as const,
-      children: [],
-    };
-    this.auth.setSession(user, 'preview-otp-session');
-    if (user.children && user.children.length > 0) {
-      this.navigateParentWithSuggestions(user.children[0]);
-      return;
-    }
-    this.router.navigateByUrl('/parent/onboarding');
+    if (this.otpForm.invalid || this.loading()) return;
+    const { phone, otp } = this.otpForm.getRawValue();
+    this.loading.set(true);
+    this.statusMessage.set('');
+    this.api
+      .post<AuthResponse>('/auth/mobile/verify-otp', {
+        phone: phone.trim(),
+        otp: otp.trim(),
+      })
+      .subscribe({
+        next: (res) => this.handleAuthenticatedUser(res),
+        error: (err: { error?: { message?: string | string[] } }) => {
+          this.loading.set(false);
+          const msg = err?.error?.message;
+          this.statusMessage.set(
+            Array.isArray(msg)
+              ? msg.join(', ')
+              : (msg ?? 'Invalid or expired OTP.'),
+          );
+        },
+      });
   }
 
   submitEmail(): void {
@@ -226,85 +250,7 @@ export class LoginComponent {
         password,
       })
       .subscribe({
-        next: (res) => {
-          this.auth.setSession(
-            {
-              id: res.user.id,
-              fullName: res.user.fullName,
-              email: res.user.email ?? email,
-              phone: res.user.phone ?? undefined,
-              role: res.user.role,
-              authProvider: res.user.authProvider ?? 'LOCAL',
-              children: [],
-            },
-            res.accessToken,
-          );
-
-          if (res.user.role === UserRole.ADMIN) {
-            this.loading.set(false);
-            this.router.navigateByUrl('/admin');
-            return;
-          }
-
-          if (res.user.role === UserRole.TUTOR) {
-            this.api.get<TutorMeResponse>('/tutors/me').subscribe({
-              next: (profile) => {
-                this.loading.set(false);
-                const profileId = profile._id ?? profile.id;
-                if (profileId) {
-                  const current = this.auth.user();
-                  if (current) {
-                    this.auth.setSession(
-                      { ...current, tutorProfileId: profileId },
-                      res.accessToken,
-                    );
-                  }
-                  this.router.navigate(['/tutor', profileId]);
-                  return;
-                }
-                this.router.navigateByUrl('/tutor/onboarding');
-              },
-              error: () => {
-                this.loading.set(false);
-                this.router.navigateByUrl('/tutor/onboarding');
-              },
-            });
-            return;
-          }
-
-          // PARENT — check saved profile in MongoDB
-          this.api.get<ParentMeResponse | null>('/parents/me').subscribe({
-            next: (profile) => {
-              this.loading.set(false);
-              if (profile && profile.children && profile.children.length > 0) {
-                const current = this.auth.user();
-                if (current) {
-                  this.auth.setSession(
-                    {
-                      ...current,
-                      state: profile.state,
-                      city: profile.city,
-                      pincode: profile.pincode,
-                      locality: profile.locality,
-                      defaultLat: profile.defaultLat,
-                      defaultLng: profile.defaultLng,
-                      locationConsentGranted: profile.locationConsentGranted,
-                      children: profile.children,
-                    },
-                    res.accessToken,
-                  );
-                }
-                this.navigateParentWithSuggestions(profile.children[0]);
-                return;
-              }
-              this.router.navigateByUrl('/parent/onboarding');
-            },
-            error: () => {
-              this.loading.set(false);
-              this.router.navigateByUrl('/parent/onboarding');
-            },
-          });
-        },
+        next: (res) => this.handleAuthenticatedUser(res, email),
         error: (err: { error?: { message?: string | string[] } }) => {
           this.loading.set(false);
           const msg = err?.error?.message;
@@ -315,6 +261,86 @@ export class LoginComponent {
           );
         },
       });
+  }
+
+  private handleAuthenticatedUser(res: AuthResponse, fallbackEmail?: string): void {
+    this.auth.setSession(
+      {
+        id: res.user.id,
+        fullName: res.user.fullName,
+        email: res.user.email ?? fallbackEmail,
+        phone: res.user.phone ?? undefined,
+        role: res.user.role,
+        authProvider: res.user.authProvider ?? 'LOCAL',
+        children: [],
+      },
+      res.accessToken,
+    );
+
+    if (res.user.role === UserRole.ADMIN) {
+      this.loading.set(false);
+      this.router.navigateByUrl('/admin');
+      return;
+    }
+
+    if (res.user.role === UserRole.TUTOR) {
+      this.api.get<TutorMeResponse>('/tutors/me').subscribe({
+        next: (profile) => {
+          this.loading.set(false);
+          const profileId = profile._id ?? profile.id;
+          if (profileId) {
+            const current = this.auth.user();
+            if (current) {
+              this.auth.setSession(
+                { ...current, tutorProfileId: profileId },
+                res.accessToken,
+              );
+            }
+            this.router.navigate(['/tutor', profileId]);
+            return;
+          }
+          this.router.navigateByUrl('/tutor/onboarding');
+        },
+        error: () => {
+          this.loading.set(false);
+          this.router.navigateByUrl('/tutor/onboarding');
+        },
+      });
+      return;
+    }
+
+    // PARENT — check saved profile in MongoDB
+    this.api.get<ParentMeResponse | null>('/parents/me').subscribe({
+      next: (profile) => {
+        this.loading.set(false);
+        if (profile && profile.children && profile.children.length > 0) {
+          const current = this.auth.user();
+          if (current) {
+            this.auth.setSession(
+              {
+                ...current,
+                state: profile.state,
+                city: profile.city,
+                pincode: profile.pincode,
+                locality: profile.locality,
+                defaultLat: profile.defaultLat,
+                defaultLng: profile.defaultLng,
+                locationConsentGranted: profile.locationConsentGranted,
+                children: profile.children,
+              },
+              res.accessToken,
+            );
+          }
+          this.navigateParentWithSuggestions(profile.children[0]);
+          return;
+        }
+        this.router.navigateByUrl('/parent/onboarding');
+      },
+      error: () => {
+        this.loading.set(false);
+        this.router.navigateByUrl('/parent/onboarding');
+      },
+    });
   }
 
   private navigateParentWithSuggestions(firstChild?: {
