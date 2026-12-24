@@ -22,6 +22,13 @@ interface EnquiryRecordApi {
   quotedFeeUnit: string | null;
   status: string;
   admissionStatus: 'ENQUIRY' | 'CONFIRMED';
+  pendingAgreement?: {
+    classLevel: string;
+    subject: string;
+    tutorAgreed: boolean;
+    guardianAgreed: boolean;
+    proposedByRole: string;
+  } | null;
   createdAt: string;
 }
 
@@ -179,14 +186,46 @@ const CHAT_STICKERS: ChatSticker[] = [
                     <button
                       type="button"
                       class="wa-confirm-btn"
-                      [disabled]="confirming()"
-                      (click)="confirmAdmission(active._id)"
+                      [disabled]="confirming() || agreeing()"
+                      (click)="openAgreementPrompt(active.classLevel, active.subject, false)"
                     >
-                      {{ confirming() ? 'Confirming...' : 'Confirm Admission' }}
+                      {{ confirming() || agreeing() ? 'Confirming...' : 'Confirm Admission' }}
                     </button>
                   }
                 </div>
               </div>
+
+              @if (active.pendingAgreement; as pa) {
+                @let iAgreed = isTutor() ? pa.tutorAgreed : pa.guardianAgreed;
+                <div class="wa-ai-intent-bar">
+                  <div class="ai-intent-text">
+                    <span class="ai-intent-pill">🤝 Mutual Agreement</span>
+                    @if (iAgreed) {
+                      <span>
+                        You agreed to create <strong>{{ pa.classLevel }}</strong> ({{ pa.subject }}).
+                        Waiting for {{ isTutor() ? 'Guardian' : 'Tutor' }}'s agreement.
+                      </span>
+                    } @else {
+                      <span>
+                        {{ isTutor() ? 'Guardian' : 'Tutor' }} agreed to create
+                        <strong>{{ pa.classLevel }}</strong> ({{ pa.subject }}). Do you agree?
+                      </span>
+                    }
+                  </div>
+                  @if (!iAgreed) {
+                    <div class="ai-intent-actions">
+                      <button
+                        type="button"
+                        class="wa-confirm-btn sm"
+                        [disabled]="agreeing()"
+                        (click)="openAgreementPrompt(pa.classLevel, pa.subject, true)"
+                      >
+                        Review &amp; Agree
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
 
               @if (detectedIntent(); as intent) {
                 @if (intent.hasNewClassIntent && intent.suggestedClassLevel) {
@@ -205,16 +244,16 @@ const CHAT_STICKERS: ChatSticker[] = [
                       <button
                         type="button"
                         class="wa-confirm-btn sm"
-                        [disabled]="confirming()"
+                        [disabled]="confirming() || agreeing()"
                         (click)="
-                          confirmAdmission(
-                            active._id,
+                          openAgreementPrompt(
                             intent.suggestedClassLevel!,
-                            intent.suggestedSubject || undefined
+                            intent.suggestedSubject || active.subject,
+                            false
                           )
                         "
                       >
-                        {{ confirming() ? 'Confirming...' : 'Confirm ' + intent.suggestedClassLevel }}
+                        {{ confirming() || agreeing() ? 'Confirming...' : 'Confirm ' + intent.suggestedClassLevel }}
                       </button>
                       <button
                         type="button"
@@ -244,10 +283,10 @@ const CHAT_STICKERS: ChatSticker[] = [
                   <button
                     type="button"
                     class="wa-confirm-btn sm"
-                    [disabled]="confirming()"
-                    (click)="confirmAdmission(active._id, extraClass(), active.subject)"
+                    [disabled]="confirming() || agreeing()"
+                    (click)="openAgreementPrompt(extraClass(), active.subject, false)"
                   >
-                    {{ confirming() ? 'Confirming...' : 'Confirm Seat' }}
+                    {{ confirming() || agreeing() ? 'Confirming...' : 'Confirm Seat' }}
                   </button>
                 </div>
               }
@@ -402,6 +441,63 @@ const CHAT_STICKERS: ChatSticker[] = [
           </div>
         </div>
       }
+
+      @if (agreementModal(); as modal) {
+        <div
+          class="agree-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="agree-dialog-title"
+          (click)="dismissAgreementModal()"
+        >
+          <div class="agree-card" (click)="$event.stopPropagation()">
+            <span class="ai-intent-pill">🤝 Mutual Batch Agreement</span>
+            <h3 id="agree-dialog-title">
+              {{
+                modal.otherPartyAgreed
+                  ? 'Agree to Create ' + modal.classLevel + ' Batch?'
+                  : 'Create & Confirm ' + modal.classLevel + ' Batch?'
+              }}
+            </h3>
+            <p class="muted small">
+              @if (modal.otherPartyAgreed) {
+                The {{ isTutor() ? 'Guardian' : 'Tutor' }} agreed to create &amp; confirm
+                <strong>{{ modal.classLevel }} ({{ modal.subject }})</strong>. Do you agree to
+                create this batch and reserve Seat S1?
+              } @else {
+                Do you agree to create &amp; confirm a batch for
+                <strong>{{ modal.classLevel }} ({{ modal.subject }})</strong>? Once both you and
+                the {{ isTutor() ? 'Guardian' : 'Tutor' }} agree, the class batch &amp; Seat S1
+                will be created automatically.
+              }
+            </p>
+            <div class="agree-actions">
+              <button
+                type="button"
+                class="btn btn-outline"
+                [disabled]="agreeing()"
+                (click)="modal.otherPartyAgreed ? submitAgreement(false) : dismissAgreementModal()"
+              >
+                {{ modal.otherPartyAgreed ? 'Decline' : 'Not Yet' }}
+              </button>
+              <button
+                type="button"
+                class="wa-confirm-btn"
+                [disabled]="agreeing()"
+                (click)="submitAgreement(true)"
+              >
+                {{
+                  agreeing()
+                    ? 'Saving...'
+                    : modal.otherPartyAgreed
+                      ? 'Yes, I Agree & Create Batch'
+                      : 'Yes, I Agree'
+                }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </section>
   `,
   styles: `
@@ -447,6 +543,10 @@ const CHAT_STICKERS: ChatSticker[] = [
     .ai-dismiss-btn { border: 0; background: transparent; color: var(--muted); font-weight: 700; cursor: pointer; padding: 4px 6px; }
     .wa-extra-confirm-bar { margin: 8px 14px 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .extra-class-select { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; background: var(--white); color: var(--ink); font-size: 12px; }
+    .agree-backdrop { position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(2px); display: grid; place-items: center; padding: 16px; }
+    .agree-card { width: 100%; max-width: 430px; background: var(--white); border-radius: 16px; padding: 20px; box-shadow: 0 20px 44px rgba(15, 23, 42, 0.22); display: grid; gap: 12px; border: 1px solid var(--line); justify-items: start; }
+    .agree-card h3 { margin: 0; font-size: 18px; }
+    .agree-actions { display: flex; justify-content: flex-end; gap: 10px; width: 100%; margin-top: 4px; }
     .wa-mask-alert { margin: 8px 14px 0; background: #fffbeb; border: 1px solid #fcd34d; color: #78350f; padding: 8px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; }
     .wa-messages-scroll { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
     .wa-safety-pill { align-self: center; background: rgba(255, 255, 255, 0.92); border: 1px solid var(--line); color: var(--muted); font-size: 11px; font-weight: 600; padding: 6px 12px; border-radius: 999px; text-align: center; max-width: 92%; margin-bottom: 4px; }
@@ -553,6 +653,13 @@ export class EnquiriesChatComponent implements OnDestroy {
   } | null>(null);
   readonly extraConfirmOpen = signal(false);
   readonly extraClass = signal('Class 12');
+  readonly agreeing = signal(false);
+  readonly dismissedAgreementKey = signal('');
+  readonly agreementModal = signal<{
+    classLevel: string;
+    subject: string;
+    otherPartyAgreed: boolean;
+  } | null>(null);
   readonly extraClassOptions = [
     'Nursery',
     'LKG',
@@ -702,6 +809,18 @@ export class EnquiriesChatComponent implements OnDestroy {
             this.enquiries.update((list) =>
               list.map((item) => (item._id === res.enquiry._id ? res.enquiry : item)),
             );
+            const pa = res.enquiry.pendingAgreement;
+            if (pa) {
+              const iAgreed = this.isTutor() ? pa.tutorAgreed : pa.guardianAgreed;
+              const key = `${res.enquiry._id}:${pa.classLevel}:${pa.tutorAgreed}:${pa.guardianAgreed}`;
+              if (!iAgreed && !this.agreementModal() && this.dismissedAgreementKey() !== key) {
+                this.agreementModal.set({
+                  classLevel: pa.classLevel,
+                  subject: pa.subject,
+                  otherPartyAgreed: true,
+                });
+              }
+            }
             if (updateActive || res.messages.length > prevCount) {
               this.scrollToBottom();
             }
@@ -805,6 +924,9 @@ export class EnquiriesChatComponent implements OnDestroy {
           suggestedSubject: string | null;
           confidence: number;
           reason: string;
+          hasPositiveAgreement?: boolean;
+          agreementTargetClass?: string | null;
+          agreementTargetSubject?: string | null;
         } | null;
       }>(`/enquiries/${active._id}/messages`, { body })
       .subscribe({
@@ -814,6 +936,23 @@ export class EnquiriesChatComponent implements OnDestroy {
           this.messages.update((list) => [...list, res.message]);
           if (res.detectedIntent !== undefined) {
             this.detectedIntent.set(res.detectedIntent);
+            if (
+              res.detectedIntent?.hasPositiveAgreement &&
+              res.detectedIntent.agreementTargetClass
+            ) {
+              const pa = active.pendingAgreement;
+              const otherAgreed = Boolean(
+                pa &&
+                  pa.classLevel.toLowerCase() ===
+                    res.detectedIntent.agreementTargetClass.toLowerCase() &&
+                  (this.isTutor() ? pa.guardianAgreed : pa.tutorAgreed),
+              );
+              this.agreementModal.set({
+                classLevel: res.detectedIntent.agreementTargetClass,
+                subject: res.detectedIntent.agreementTargetSubject || active.subject,
+                otherPartyAgreed: otherAgreed,
+              });
+            }
           }
           this.scrollToBottom();
           if (res.wasMasked && res.notice) {
@@ -821,6 +960,51 @@ export class EnquiriesChatComponent implements OnDestroy {
           }
         },
         error: () => this.sending.set(false),
+      });
+  }
+
+  openAgreementPrompt(
+    classLevel: string,
+    subject: string,
+    otherPartyAgreed: boolean,
+  ): void {
+    this.agreementModal.set({ classLevel, subject, otherPartyAgreed });
+  }
+
+  dismissAgreementModal(): void {
+    const active = this.activeEnquiry();
+    const pa = active?.pendingAgreement;
+    if (active && pa) {
+      this.dismissedAgreementKey.set(
+        `${active._id}:${pa.classLevel}:${pa.tutorAgreed}:${pa.guardianAgreed}`,
+      );
+    }
+    this.agreementModal.set(null);
+  }
+
+  submitAgreement(agree: boolean): void {
+    const active = this.activeEnquiry();
+    const modal = this.agreementModal();
+    if (!active || !modal || this.agreeing()) return;
+    this.agreeing.set(true);
+    this.api
+      .post<{ enquiry: EnquiryRecordApi; finalized: boolean }>(
+        `/enquiries/${active._id}/agree-batch`,
+        {
+          classLevel: modal.classLevel,
+          subject: modal.subject,
+          agree,
+        },
+      )
+      .subscribe({
+        next: () => {
+          this.agreeing.set(false);
+          this.agreementModal.set(null);
+          this.extraConfirmOpen.set(false);
+          this.detectedIntent.set(null);
+          this.loadThread(active._id, true);
+        },
+        error: () => this.agreeing.set(false),
       });
   }
 

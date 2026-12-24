@@ -5,6 +5,9 @@ export interface AdmissionIntentResult {
   confidence: number;
   reason: string;
   confirmedClasses: string[];
+  hasPositiveAgreement: boolean;
+  agreementTargetClass: string | null;
+  agreementTargetSubject: string | null;
 }
 
 export interface ChatMessageForIntent {
@@ -94,6 +97,19 @@ const NEGATIVE_INTENT_PATTERNS: [RegExp, number][] = [
   [/\b(?:cancel|never\s+mind|not\s+needed|don't\s+want|do\s+not\s+want|skip|no\s+thanks)\b/i, -40],
   [/\b(?:already\s+booked|just\s+asking|only\s+enquiring)\b/i, -18],
 ];
+
+const POSITIVE_AGREEMENT_REGEX =
+  /\b(?:yes|yeah|yep|yup|ok|okay|ok\s+confirm|yes\s+confirm|confirm|confirmed|agree|agreed|sure|done|deal|proceed|go\s+ahead|book\s+it|create\s+batch|let'?s\s+(?:start|do\s+it|confirm|book)|haan|ha|theek\s+hai|thik\s+hai)\b/i;
+
+const NEGATIVE_AGREEMENT_REGEX =
+  /\b(?:no|not\s+yet|wait|cancel|don't|do\s+not|later|maybe|cannot|can't|decline)\b/i;
+
+export function isPositiveAgreementMessage(text: string): boolean {
+  const clean = (text ?? '').trim();
+  if (!clean || clean.length > 140) return false;
+  if (NEGATIVE_AGREEMENT_REGEX.test(clean)) return false;
+  return POSITIVE_AGREEMENT_REGEX.test(clean);
+}
 
 export function extractClassLevel(text: string): string | null {
   if (!text) return null;
@@ -206,6 +222,9 @@ export function analyzeAdmissionIntent(
     confidence: 0,
     reason: '',
     confirmedClasses,
+    hasPositiveAgreement: false,
+    agreementTargetClass: null,
+    agreementTargetSubject: null,
   };
 
   for (let i = 0; i < recent.length; i++) {
@@ -254,6 +273,7 @@ export function analyzeAdmissionIntent(
     const clamped = Math.max(0, Math.min(99, score));
     if (clamped > best.confidence) {
       best = {
+        ...best,
         hasNewClassIntent: clamped >= 58,
         suggestedClassLevel: detectedClass,
         suggestedSubject: detectedSubject,
@@ -261,6 +281,26 @@ export function analyzeAdmissionIntent(
         reason: reasons.slice(0, 3).join(' · '),
         confirmedClasses,
       };
+    }
+  }
+
+  // Check if the latest non-system message is a positive agreement ("yes", "ok confirm", "agreed")
+  const nonSystem = messages.filter((m) => m.senderName !== 'TutorFinder System');
+  const latestMsg = nonSystem[nonSystem.length - 1];
+  if (latestMsg?.body && isPositiveAgreementMessage(latestMsg.body)) {
+    const explicitClass = extractClassLevel(latestMsg.body);
+    const targetClass =
+      explicitClass ??
+      best.suggestedClassLevel ??
+      (enquiry.admissionStatus !== 'CONFIRMED' ? enquiry.classLevel : null);
+    if (targetClass && !confirmedClasses.includes(targetClass.toLowerCase())) {
+      best.hasPositiveAgreement = true;
+      best.agreementTargetClass = targetClass;
+      best.agreementTargetSubject =
+        extractSubject(latestMsg.body, tutorSubjects) ??
+        best.suggestedSubject ??
+        enquiry.subject ??
+        null;
     }
   }
 
