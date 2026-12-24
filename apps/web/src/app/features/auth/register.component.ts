@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { UserRole } from '@tutorfinder/contracts';
 import { ApiService } from '../../core/services/api.service';
 import { AuthStore } from '../../core/services/auth.store';
+import { FirebasePhoneAuthService } from '../../core/services/firebase-phone-auth.service';
 import { StateBannerComponent } from '../../shared/components/state-banner.component';
 
 interface AuthResponse {
@@ -186,6 +187,7 @@ export class RegisterComponent {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthStore);
+  private readonly firebaseAuth = inject(FirebasePhoneAuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly UserRole = UserRole;
@@ -228,32 +230,48 @@ export class RegisterComponent {
     });
   }
 
-  googleSignup(): void {
+  async googleSignup(): Promise<void> {
+    if (this.saving()) return;
     const role = this.form.controls.role.value;
-    const saved = this.auth.findSavedProfile(role, {
-      email: 'parent.google@example.com',
-      authProvider: 'GOOGLE',
-    });
-    const user = saved ?? {
-      id: 'google-new-user',
-      fullName: 'Google User',
-      email: 'parent.google@example.com',
-      role,
-      authProvider: 'GOOGLE' as const,
-      children: [],
-    };
-    this.auth.setSession(user, 'preview-google-session');
-    if (role === UserRole.TUTOR && user.tutorProfileId) {
-      this.router.navigate(['/tutor', user.tutorProfileId]);
-      return;
+    this.saving.set(true);
+    this.errorMessage.set('');
+    try {
+      const idToken = await this.firebaseAuth.signInWithGoogle();
+      this.api
+        .post<AuthResponse>('/auth/firebase-google', { idToken, role })
+        .subscribe({
+          next: (res) => {
+            this.saving.set(false);
+            this.auth.setSession(
+              {
+                id: res.user.id,
+                fullName: res.user.fullName,
+                email: res.user.email ?? undefined,
+                phone: res.user.phone ?? undefined,
+                role: res.user.role,
+                authProvider: 'GOOGLE',
+                children: [],
+              },
+              res.accessToken,
+            );
+            this.router.navigateByUrl(
+              res.user.role === UserRole.TUTOR ? '/tutor/onboarding' : '/parent/onboarding',
+            );
+          },
+          error: (err: { error?: { message?: string | string[] } }) => {
+            this.saving.set(false);
+            const msg = err?.error?.message;
+            this.errorMessage.set(
+              Array.isArray(msg) ? msg.join(', ') : (msg ?? 'Google Sign-Up failed.'),
+            );
+          },
+        });
+    } catch (err: unknown) {
+      this.saving.set(false);
+      this.errorMessage.set(
+        err instanceof Error ? err.message : 'Google Sign-Up cancelled.',
+      );
     }
-    if (role === UserRole.PARENT && user.children && user.children.length > 0) {
-      this.router.navigate(['/find-tutors'], { queryParams: { suggested: 1 } });
-      return;
-    }
-    this.router.navigateByUrl(
-      role === UserRole.TUTOR ? '/tutor/onboarding' : '/parent/onboarding',
-    );
   }
 
   submit(): void {

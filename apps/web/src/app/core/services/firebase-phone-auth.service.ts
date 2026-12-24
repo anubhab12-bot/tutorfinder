@@ -3,9 +3,11 @@ import { FirebaseApp, getApps, initializeApp } from 'firebase/app';
 import {
   Auth,
   ConfirmationResult,
+  GoogleAuthProvider,
   RecaptchaVerifier,
   getAuth,
   signInWithPhoneNumber,
+  signInWithPopup,
 } from 'firebase/auth';
 import { environment } from '../../../environments/environment';
 
@@ -53,6 +55,13 @@ export class FirebasePhoneAuthService {
     });
     const e164 = this.normalizeE164(rawPhone);
     this.confirmation = await signInWithPhoneNumber(auth, e164, this.recaptcha);
+  }
+
+  async signInWithGoogle(): Promise<string> {
+    const auth = this.ensureAuth();
+    const provider = new GoogleAuthProvider();
+    const credential = await signInWithPopup(auth, provider);
+    return credential.user.getIdToken();
   }
 
   async verifyOtp(code: string): Promise<string> {
