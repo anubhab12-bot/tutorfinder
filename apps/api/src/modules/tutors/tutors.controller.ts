@@ -393,9 +393,6 @@ export class TutorsController {
         },
       },
     };
-    if (caller?.role === UserRole.TUTOR) {
-      filter.userId = caller.sub;
-    }
 
     if (subject) filter.subjects = subject;
     if (classLevel) filter.classes = classLevel;
@@ -426,17 +423,20 @@ export class TutorsController {
           availabilityMatch: null,
         });
 
+        const hidePersonal =
+          caller?.role === UserRole.TUTOR && doc.userId !== caller.sub;
+
         return {
           id: String(doc._id),
           displayName: doc.displayName,
-          profilePhotoUrl: doc.profilePhotoUrl ?? '',
-          bio: doc.bio,
-          schooling: doc.schooling ?? '',
-          qualifications: doc.qualifications,
+          profilePhotoUrl: hidePersonal ? '' : (doc.profilePhotoUrl ?? ''),
+          bio: hidePersonal ? '' : doc.bio,
+          schooling: hidePersonal ? '' : (doc.schooling ?? ''),
+          qualifications: hidePersonal ? [] : doc.qualifications,
           yearsExperience: doc.yearsExperience,
-          commitment: doc.commitment,
-          partTimeOccupation: doc.partTimeOccupation ?? null,
-          customJobTitle: doc.customJobTitle ?? '',
+          commitment: hidePersonal ? undefined : doc.commitment,
+          partTimeOccupation: hidePersonal ? null : (doc.partTimeOccupation ?? null),
+          customJobTitle: hidePersonal ? '' : (doc.customJobTitle ?? ''),
           subjects: doc.subjects,
           classes: doc.classes,
           boards: doc.boards,
@@ -444,9 +444,9 @@ export class TutorsController {
           arrangements: doc.arrangements,
           batchSizes: doc.batchSizes ?? [],
           batchGenderMode: doc.batchGenderMode,
-          availableTimeSlots: doc.availableTimeSlots ?? [],
-          availableDays: doc.availableDays ?? [],
-          areaLabel: doc.areaLabel,
+          availableTimeSlots: hidePersonal ? [] : (doc.availableTimeSlots ?? []),
+          availableDays: hidePersonal ? [] : (doc.availableDays ?? []),
+          areaLabel: hidePersonal ? 'Nearby area' : doc.areaLabel,
           approxCoordinates: { lat: tLat, lng: tLng },
           distanceKm,
           serviceRadiusKm: doc.serviceRadiusKm,
@@ -456,6 +456,7 @@ export class TutorsController {
           ratingCount: doc.ratingCount,
           verified: doc.status === TutorProfileStatus.APPROVED,
           rankingScore: score,
+          isPeerRedacted: hidePersonal,
         };
       })
       .filter((item) => {
@@ -855,24 +856,21 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       throw new NotFoundException('Approved tutor profile not found.');
     }
     const caller = this.extractOptionalUser(req);
-    if (caller?.role === UserRole.TUTOR && doc.userId !== caller.sub) {
-      throw new ForbiddenException(
-        "Tutors cannot view another tutor's personal details.",
-      );
-    }
+    const hidePersonal =
+      caller?.role === UserRole.TUTOR && doc.userId !== caller.sub;
     const [tLng, tLat] = doc.publicApproxLocation.coordinates;
     return {
       id: String(doc._id),
-      userId: doc.userId,
+      userId: hidePersonal ? undefined : doc.userId,
       displayName: doc.displayName,
-      profilePhotoUrl: doc.profilePhotoUrl ?? '',
-      bio: doc.bio,
-      schooling: doc.schooling ?? '',
-      qualifications: doc.qualifications,
+      profilePhotoUrl: hidePersonal ? '' : (doc.profilePhotoUrl ?? ''),
+      bio: hidePersonal ? '' : doc.bio,
+      schooling: hidePersonal ? '' : (doc.schooling ?? ''),
+      qualifications: hidePersonal ? [] : doc.qualifications,
       yearsExperience: doc.yearsExperience,
-      commitment: doc.commitment,
-      partTimeOccupation: doc.partTimeOccupation ?? null,
-      customJobTitle: doc.customJobTitle ?? '',
+      commitment: hidePersonal ? undefined : doc.commitment,
+      partTimeOccupation: hidePersonal ? null : (doc.partTimeOccupation ?? null),
+      customJobTitle: hidePersonal ? '' : (doc.customJobTitle ?? ''),
       subjects: doc.subjects,
       classes: doc.classes,
       boards: doc.boards,
@@ -880,21 +878,23 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
       arrangements: doc.arrangements,
       batchSizes: doc.batchSizes ?? [],
       batchGenderMode: doc.batchGenderMode,
-      availableTimeSlots: doc.availableTimeSlots ?? [],
+      availableTimeSlots: hidePersonal ? [] : (doc.availableTimeSlots ?? []),
       fees: doc.fees.filter((f) => f.isActive),
-      batches: this.mapPublicBatches(doc.batches),
-      areaLabel: doc.areaLabel,
+      batches: hidePersonal ? [] : this.mapPublicBatches(doc.batches),
+      areaLabel: hidePersonal ? 'Nearby area' : doc.areaLabel,
       approxCoordinates: { lat: tLat, lng: tLng },
       serviceRadiusKm: doc.serviceRadiusKm,
-      availableDays:
-        doc.availableDays?.length > 0
+      availableDays: hidePersonal
+        ? []
+        : doc.availableDays?.length > 0
           ? doc.availableDays
           : (doc.availableTimeSlots ?? []),
       verificationNotice:
         'Identity and qualification documents reviewed by TutorFinder. Does not constitute a criminal background check or guarantee of academic outcomes.',
       ratingAverage: doc.ratingCount >= 3 ? doc.ratingAverage : null,
       ratingCount: doc.ratingCount,
-      phoneOptIn: doc.phoneOptIn,
+      phoneOptIn: hidePersonal ? false : doc.phoneOptIn,
+      isPeerRedacted: hidePersonal,
     };
   }
 }

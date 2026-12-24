@@ -1,4 +1,3 @@
-import { ForbiddenException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { UserRole } from '@tutorfinder/contracts';
 import { Request } from 'express';
@@ -23,14 +22,14 @@ describe('TutorsController privacy boundaries', () => {
     _id: id,
     userId,
     displayName: 'Test Tutor',
-    profilePhotoUrl: '',
-    bio: '<p>Bio</p>',
+    profilePhotoUrl: 'https://example.com/photo.jpg',
+    bio: '<p>Personal bio with schooling</p>',
     schooling: 'Some School',
     qualifications: ['B.Tech'],
     yearsExperience: 3,
-    commitment: 'FULL_TIME',
-    partTimeOccupation: null,
-    customJobTitle: '',
+    commitment: 'PART_TIME',
+    partTimeOccupation: 'SOFTWARE_ENGINEER',
+    customJobTitle: 'Developer',
     subjects: ['Mathematics'],
     classes: ['Class 10'],
     boards: ['CBSE'],
@@ -38,16 +37,16 @@ describe('TutorsController privacy boundaries', () => {
     arrangements: ['HOME_VISIT'],
     batchSizes: ['SMALL_GROUP'],
     batchGenderMode: 'CO_ED',
-    availableTimeSlots: [],
+    availableTimeSlots: ['5-7 PM'],
     fees: [{ amount: 2000, billingUnit: 'MONTHLY', isActive: true }],
     batches: [],
-    areaLabel: 'Belgharia',
+    areaLabel: 'Belgharia, 700056',
     publicApproxLocation: { type: 'Point', coordinates: [88.38, 22.66] },
     serviceRadiusKm: 3,
-    availableDays: [],
+    availableDays: ['Mon, Thu'],
     ratingAverage: 4.5,
     ratingCount: 3,
-    phoneOptIn: false,
+    phoneOptIn: true,
   });
 
   const makeController = (doc: ReturnType<typeof makeTutorDoc>) => {
@@ -63,45 +62,58 @@ describe('TutorsController privacy boundaries', () => {
 
     return {
       controller: new TutorsController(tutorModel as never, config),
-      tutorModel,
     };
   };
 
-  it('forbids a tutor from viewing another tutor profile details', async () => {
+  it('redacts personal details while keeping non-personal summary when a tutor views another tutor', async () => {
     const { controller } = makeController(makeTutorDoc('tut-2', 'user-tutor-2'));
     const req = makeReq('user-tutor-1', UserRole.TUTOR);
 
-    await expect(controller.getPublicProfile(req, 'tut-2')).rejects.toThrow(
-      ForbiddenException,
-    );
+    const res = await controller.getPublicProfile(req, 'tut-2');
+    expect(res.id).toBe('tut-2');
+    expect(res.isPeerRedacted).toBe(true);
+    expect(res.profilePhotoUrl).toBe('');
+    expect(res.bio).toBe('');
+    expect(res.schooling).toBe('');
+    expect(res.qualifications).toEqual([]);
+    expect(res.customJobTitle).toBe('');
+    expect(res.areaLabel).toBe('Nearby area');
+    // Non-personal details remain visible
+    expect(res.subjects).toEqual(['Mathematics']);
+    expect(res.classes).toEqual(['Class 10']);
+    expect(res.yearsExperience).toBe(3);
   });
 
-  it('allows a tutor to view their own profile', async () => {
+  it('allows a tutor to view their own full personal profile', async () => {
     const { controller } = makeController(makeTutorDoc('tut-1', 'user-tutor-1'));
     const req = makeReq('user-tutor-1', UserRole.TUTOR);
 
     const res = await controller.getPublicProfile(req, 'tut-1');
     expect(res.id).toBe('tut-1');
-    expect(res.userId).toBe('user-tutor-1');
+    expect(res.isPeerRedacted).toBe(false);
+    expect(res.bio).toBe('<p>Personal bio with schooling</p>');
+    expect(res.schooling).toBe('Some School');
   });
 
-  it('allows a parent to view a tutor profile', async () => {
+  it('allows a parent to view full public tutor details', async () => {
     const { controller } = makeController(makeTutorDoc('tut-2', 'user-tutor-2'));
     const req = makeReq('user-parent-1', UserRole.PARENT);
 
     const res = await controller.getPublicProfile(req, 'tut-2');
     expect(res.id).toBe('tut-2');
+    expect(res.isPeerRedacted).toBe(false);
+    expect(res.schooling).toBe('Some School');
   });
 
-  it('scopes findNearby to only the calling tutor userId when role is TUTOR', async () => {
-    const { controller, tutorModel } = makeController(
-      makeTutorDoc('tut-1', 'user-tutor-1'),
-    );
+  it('redacts other tutors personal details in findNearby for tutor callers', async () => {
+    const { controller } = makeController(makeTutorDoc('tut-2', 'user-tutor-2'));
     const req = makeReq('user-tutor-1', UserRole.TUTOR);
 
-    await controller.findNearby(req, '22.66', '88.38');
-    expect(tutorModel.find).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 'user-tutor-1' }),
-    );
+    const res = await controller.findNearby(req, '22.66', '88.38');
+    expect(res.items).toHaveLength(1);
+    expect(res.items[0].isPeerRedacted).toBe(true);
+    expect(res.items[0].bio).toBe('');
+    expect(res.items[0].schooling).toBe('');
+    expect(res.items[0].subjects).toEqual(['Mathematics']);
   });
 });
