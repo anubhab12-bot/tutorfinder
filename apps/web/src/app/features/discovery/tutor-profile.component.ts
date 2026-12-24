@@ -56,21 +56,7 @@ interface PublicTutorApiResponse {
   imports: [RouterLink, ReactiveFormsModule, StateBannerComponent, NearbyTutorsMapComponent, DatePipe],
   template: `
     <section class="wrap page">
-      @if (restrictedForTutor()) {
-        <tf-state-banner
-          kind="error"
-          title="Access restricted"
-          message="As a tutor, you cannot view another tutor's personal details."
-        />
-        <p>
-          <a
-            [routerLink]="auth.user()?.tutorProfileId ? ['/tutor', auth.user()!.tutorProfileId!] : '/tutor/onboarding'"
-            class="btn btn-primary"
-          >
-            Go to My Tutor Profile
-          </a>
-        </p>
-      } @else if (loading() && !tutor()) {
+      @if (loading() && !tutor()) {
         <tf-state-banner
           kind="loading"
           title="Loading tutor profile..."
@@ -89,7 +75,7 @@ interface PublicTutorApiResponse {
           <div class="main-col">
             <article class="card hero-card">
               <div class="hero-row">
-                @if (t.profilePhotoUrl) {
+                @if (!isPeerTutorView() && t.profilePhotoUrl) {
                   <img [src]="t.profilePhotoUrl" [alt]="t.displayName" class="bigavatar bigavatar-img" />
                 } @else {
                   <div class="bigavatar">{{ t.initials }}</div>
@@ -99,13 +85,20 @@ interface PublicTutorApiResponse {
                     <h1>{{ t.displayName }}</h1>
                     <span class="pill">Verified Tutor</span>
                   </div>
-                  <p class="headline">{{ workSummary(t) }}</p>
-                  <p class="muted loc-line">
-                    {{ cleanAreaLabel(t.areaLabel) }}
-                    @if (t.distanceKm > 0) {
-                      <span>· {{ t.distanceKm }} km away</span>
-                    }
-                  </p>
+                  @if (!isPeerTutorView()) {
+                    <p class="headline">{{ workSummary(t) }}</p>
+                    <p class="muted loc-line">
+                      {{ cleanAreaLabel(t.areaLabel) }}
+                      @if (t.distanceKm > 0) {
+                        <span>· {{ t.distanceKm }} km away</span>
+                      }
+                    </p>
+                  } @else {
+                    <p class="headline">{{ t.subjects.join(', ') }} Tutor</p>
+                    <p class="muted loc-line">
+                      Nearby area · Personal details hidden for peer tutors
+                    </p>
+                  }
                 </div>
               </div>
 
@@ -137,47 +130,71 @@ interface PublicTutorApiResponse {
               </div>
             </article>
 
-            <article class="card section-card">
-              <h2>About</h2>
-              <div
-                class="body-copy"
-                [class.clamped]="!bioExpanded() && hasLongBio(t.bio)"
-                [innerHTML]="t.bio"
-              ></div>
-              @if (hasLongBio(t.bio)) {
-                <button
-                  type="button"
-                  class="see-more-btn"
-                  (click)="bioExpanded.set(!bioExpanded())"
-                >
-                  {{ bioExpanded() ? 'See less' : 'See more' }}
-                </button>
-              }
-            </article>
-
-            <div class="detail-cards">
+            @if (!isPeerTutorView()) {
               <article class="card section-card">
-                <h2>Academic &amp; Background</h2>
-                <dl class="kv-list">
-                  <div>
-                    <dt>Qualification</dt>
-                    <dd>{{ t.qualifications.length ? t.qualifications.join(', ') : 'Not specified' }}</dd>
-                  </div>
-                  <div>
-                    <dt>Schooling / Institution</dt>
-                    <dd>{{ t.schooling || 'Not specified' }}</dd>
-                  </div>
-                  <div>
-                    <dt>Teaching commitment</dt>
-                    <dd>{{ workSummary(t) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Languages</dt>
-                    <dd>{{ t.languages.length ? t.languages.join(', ') : 'English' }}</dd>
-                  </div>
-                </dl>
+                <h2>About</h2>
+                <div
+                  class="body-copy"
+                  [class.clamped]="!bioExpanded() && hasLongBio(t.bio)"
+                  [innerHTML]="t.bio"
+                ></div>
+                @if (hasLongBio(t.bio)) {
+                  <button
+                    type="button"
+                    class="see-more-btn"
+                    (click)="bioExpanded.set(!bioExpanded())"
+                  >
+                    {{ bioExpanded() ? 'See less' : 'See more' }}
+                  </button>
+                }
               </article>
 
+              <div class="detail-cards">
+                <article class="card section-card">
+                  <h2>Academic &amp; Background</h2>
+                  <dl class="kv-list">
+                    <div>
+                      <dt>Qualification</dt>
+                      <dd>{{ t.qualifications.length ? t.qualifications.join(', ') : 'Not specified' }}</dd>
+                    </div>
+                    <div>
+                      <dt>Schooling / Institution</dt>
+                      <dd>{{ t.schooling || 'Not specified' }}</dd>
+                    </div>
+                    <div>
+                      <dt>Teaching commitment</dt>
+                      <dd>{{ workSummary(t) }}</dd>
+                    </div>
+                    <div>
+                      <dt>Languages</dt>
+                      <dd>{{ t.languages.length ? t.languages.join(', ') : 'English' }}</dd>
+                    </div>
+                  </dl>
+                </article>
+
+                <article class="card section-card">
+                  <h2>Teaching &amp; Batch Preferences</h2>
+                  <dl class="kv-list">
+                    <div>
+                      <dt>Teaching mode</dt>
+                      <dd>{{ formatArrangements(t.arrangements) }}</dd>
+                    </div>
+                    <div>
+                      <dt>Batch sizes</dt>
+                      <dd>{{ formatBatches(t.batchSizes) }}</dd>
+                    </div>
+                    <div>
+                      <dt>Batch gender policy</dt>
+                      <dd>{{ formatGenderMode(t.batchGenderMode) }}</dd>
+                    </div>
+                    <div>
+                      <dt>Availability</dt>
+                      <dd>{{ t.availableDays.length ? t.availableDays.join(' · ') : 'Flexible / By appointment' }}</dd>
+                    </div>
+                  </dl>
+                </article>
+              </div>
+            } @else {
               <article class="card section-card">
                 <h2>Teaching &amp; Batch Preferences</h2>
                 <dl class="kv-list">
@@ -194,12 +211,12 @@ interface PublicTutorApiResponse {
                     <dd>{{ formatGenderMode(t.batchGenderMode) }}</dd>
                   </div>
                   <div>
-                    <dt>Availability</dt>
-                    <dd>{{ t.availableDays.length ? t.availableDays.join(' · ') : 'Flexible / By appointment' }}</dd>
+                    <dt>Languages</dt>
+                    <dd>{{ t.languages.length ? t.languages.join(', ') : 'English' }}</dd>
                   </div>
                 </dl>
               </article>
-            </div>
+            }
 
             <article class="card section-card">
               <h2>Subjects, Classes &amp; Boards</h2>
@@ -250,6 +267,23 @@ interface PublicTutorApiResponse {
                 <div class="owner-actions">
                   <a routerLink="/messages" class="btn btn-primary full">Enquiries &amp; Admission Chat</a>
                   <a routerLink="/tutor/onboarding" class="btn btn-outline full">Edit Profile Details</a>
+                </div>
+              </div>
+            } @else if (isPeerTutorView()) {
+              <div class="card sticky">
+                <span class="owner-badge">Peer Privacy Mode</span>
+                <h3>Limited tutor view</h3>
+                <p class="muted small">
+                  Personal details (profile photo, bio, schooling, occupation, batch seats, and exact
+                  locality) are hidden when viewing another tutor.
+                </p>
+                <div class="owner-actions">
+                  <a
+                    [routerLink]="auth.user()?.tutorProfileId ? ['/tutor', auth.user()!.tutorProfileId!] : '/tutor/onboarding'"
+                    class="btn btn-primary full"
+                  >
+                    Go to My Tutor Profile
+                  </a>
                 </div>
               </div>
             } @else {
@@ -326,6 +360,7 @@ interface PublicTutorApiResponse {
               </div>
             }
 
+            @if (!isPeerTutorView()) {
             <article class="card section-card">
               <div class="batch-head">
                 <div>
@@ -501,6 +536,7 @@ interface PublicTutorApiResponse {
                 }
               }
             </article>
+            }
 
             <article class="card section-card">
               <h2>Approximate Service Area</h2>
@@ -650,6 +686,9 @@ export class TutorProfileComponent {
     const id = this.route.snapshot.paramMap.get('id') ?? '';
     return Boolean(user && user.tutorProfileId === id);
   });
+  readonly isPeerTutorView = computed(
+    () => this.auth.user()?.role === UserRole.TUTOR && !this.isOwnProfile(),
+  );
 
   readonly batchForm = this.fb.nonNullable.group({
     batchName: ['Evening Class 10 Batch', [Validators.required, Validators.minLength(2)]],
@@ -669,28 +708,14 @@ export class TutorProfileComponent {
 
   constructor() {
     const id = this.route.snapshot.paramMap.get('id') ?? '';
-    if (this.auth.user()?.role === UserRole.TUTOR && !this.isOwnProfile()) {
-      this.restrictedForTutor.set(true);
-      return;
-    }
     const local = this.catalog.getById(id);
-    if (local) {
+    if (local && !this.isPeerTutorView()) {
       this.applyTutor(local);
     }
     if (!id) return;
     this.loading.set(true);
     this.api.get<PublicTutorApiResponse>(`/tutors/${id}`).subscribe({
       next: (doc) => {
-        if (
-          this.auth.user()?.role === UserRole.TUTOR &&
-          doc.userId &&
-          doc.userId !== this.auth.user()?.id
-        ) {
-          this.loading.set(false);
-          this.tutor.set(null);
-          this.restrictedForTutor.set(true);
-          return;
-        }
         this.loading.set(false);
         const initials = doc.displayName
           .split(/\s+/)
