@@ -118,7 +118,20 @@ interface PublicTutorApiResponse {
 
             <article class="card section-card">
               <h2>About</h2>
-              <div class="body-copy" [innerHTML]="t.bio"></div>
+              <div
+                class="body-copy"
+                [class.clamped]="!bioExpanded() && hasLongBio(t.bio)"
+                [innerHTML]="t.bio"
+              ></div>
+              @if (hasLongBio(t.bio)) {
+                <button
+                  type="button"
+                  class="see-more-btn"
+                  (click)="bioExpanded.set(!bioExpanded())"
+                >
+                  {{ bioExpanded() ? 'See less' : 'See more' }}
+                </button>
+              }
             </article>
 
             <div class="detail-cards">
@@ -330,7 +343,10 @@ interface PublicTutorApiResponse {
     .pill { background: var(--green-soft); color: var(--green); font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 30px; }
     .notice { margin-top: 16px; background: var(--purple-soft); border: 1px solid #d9d5ff; color: #3c349e; padding: 12px 14px; border-radius: 12px; font-size: 12px; }
     h2 { font-size: 17px; margin: 0 0 12px; }
-    .body-copy { margin: 0; line-height: 1.65; color: var(--ink); }
+    .body-copy { margin: 0; line-height: 1.65; color: var(--ink); position: relative; }
+    .body-copy.clamped { max-height: 112px; overflow: hidden; }
+    .body-copy.clamped::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: linear-gradient(transparent, var(--white)); pointer-events: none; }
+    .see-more-btn { margin-top: 8px; padding: 0; border: 0; background: transparent; color: var(--purple); font-weight: 700; font-size: 13px; cursor: pointer; }
     .detail-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .kv-list { margin: 0; display: grid; gap: 12px; }
     .kv-list dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); margin-bottom: 2px; }
@@ -369,6 +385,7 @@ export class TutorProfileComponent {
   readonly HOME_VISIT = TeachingArrangement.HOME_VISIT;
   readonly tutor = signal<TutorCard | null>(null);
   readonly loading = signal(false);
+  readonly bioExpanded = signal(false);
   readonly submitted = signal(false);
   readonly sendingEnquiry = signal(false);
   readonly enquiryError = signal('');
@@ -445,6 +462,12 @@ export class TutorProfileComponent {
       },
       error: () => this.loading.set(false),
     });
+  }
+
+  hasLongBio(html?: string): boolean {
+    if (!html) return false;
+    const plain = html.replace(/<[^>]*>/g, '').trim();
+    return plain.length > 220;
   }
 
   cleanAreaLabel(raw: string): string {
