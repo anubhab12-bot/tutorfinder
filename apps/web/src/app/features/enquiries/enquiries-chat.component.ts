@@ -82,6 +82,13 @@ const CHAT_STICKERS: ChatSticker[] = [
           title="Loading enquiries..."
           message="Fetching your parent-tutor conversations from MongoDB."
         />
+      } @else if (loadError()) {
+        <tf-state-banner
+          kind="error"
+          title="Could not load your chats"
+          [message]="loadError()"
+        />
+        <p><a routerLink="/login" class="btn btn-primary">Sign in again</a></p>
       } @else if (enquiries().length === 0) {
         <tf-state-banner
           kind="empty"
@@ -379,6 +386,7 @@ export class EnquiriesChatComponent implements OnDestroy {
   private readonly fb = inject(FormBuilder);
 
   readonly loading = signal(true);
+  readonly loadError = signal('');
   readonly sending = signal(false);
   readonly confirming = signal(false);
   readonly stickerPickerOpen = signal(false);
@@ -450,6 +458,7 @@ export class EnquiriesChatComponent implements OnDestroy {
 
   private loadEnquiries(): void {
     this.loading.set(true);
+    this.loadError.set('');
     this.api.get<EnquiryRecordApi[]>('/enquiries/my').subscribe({
       next: (list) => {
         this.loading.set(false);
@@ -462,7 +471,18 @@ export class EnquiriesChatComponent implements OnDestroy {
           this.selectEnquiry(initial._id);
         }
       },
-      error: () => this.loading.set(false),
+      error: (err: { status?: number; error?: { message?: string } }) => {
+        this.loading.set(false);
+        if (err?.status === 401) {
+          this.loadError.set(
+            'Your login session expired (your chats are still safely saved in MongoDB). Please sign in again.',
+          );
+          return;
+        }
+        this.loadError.set(
+          err?.error?.message ?? 'Unable to reach server right now. Please refresh in a moment.',
+        );
+      },
     });
   }
 
