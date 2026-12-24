@@ -157,6 +157,8 @@ export class NearbyTutorsMapComponent implements AfterViewInit, OnDestroy {
   private userLayer = L.layerGroup();
   private tutorsLayer = L.layerGroup();
   private lastCenterKey = '';
+  private resizeObserver: ResizeObserver | null = null;
+  private lastSize = { w: 0, h: 0 };
 
   constructor() {
     effect(() => {
@@ -207,6 +209,28 @@ export class NearbyTutorsMapComponent implements AfterViewInit, OnDestroy {
 
     this.renderUserAndCircle(lat, lng, this.radiusKm());
     this.renderTutorPins(this.tutors(), this.selectedId());
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver((entries) => {
+        const rect = entries[0]?.contentRect;
+        if (!rect || rect.width <= 0 || rect.height <= 0 || !this.map) return;
+        const w = Math.round(rect.width);
+        const h = Math.round(rect.height);
+        if (w !== this.lastSize.w || h !== this.lastSize.h) {
+          const wasHidden = this.lastSize.w === 0 || this.lastSize.h === 0;
+          this.lastSize = { w, h };
+          this.map.invalidateSize({ animate: false });
+          if (wasHidden) {
+            this.map.setView(
+              [this.centerLat(), this.centerLng()],
+              this.radiusKm() <= 3 ? 14 : this.radiusKm() <= 6 ? 13 : 12,
+              { animate: false },
+            );
+          }
+        }
+      });
+      this.resizeObserver.observe(this.mapEl().nativeElement);
+    }
   }
 
   resetToMyLocation(): void {
@@ -293,6 +317,8 @@ export class NearbyTutorsMapComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.map?.remove();
     this.map = null;
   }
