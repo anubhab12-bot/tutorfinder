@@ -44,91 +44,40 @@ interface TutorMeResponse {
     <section class="form-wrap">
       <div class="card form-card">
         <h1>Sign in to TutorFinder</h1>
-        <p class="muted">Choose your preferred sign-in method.</p>
-
-        <div class="auth-tabs" role="tablist">
-          <button type="button" [class.active]="mode() === 'email'" (click)="mode.set('email')">
-            Email
-          </button>
-          <button type="button" [class.active]="mode() === 'mobile'" (click)="mode.set('mobile')">
-            Mobile OTP
-          </button>
-        </div>
+        <p class="muted">Sign in with Google or your registered Gmail &amp; password.</p>
 
         <button type="button" class="btn btn-outline full google-btn" (click)="signInWithGoogle()">
           <span class="g-badge">G</span>
           Continue with Google
         </button>
 
-        <div class="divider"><span>or continue with {{ mode() === 'email' ? 'email' : 'mobile number' }}</span></div>
+        <div class="divider"><span>or sign in with email</span></div>
 
         @if (statusMessage()) {
           <tf-state-banner kind="empty" title="Info" [message]="statusMessage()" />
         }
 
-        @if (mode() === 'email') {
-          <form [formGroup]="emailForm" (ngSubmit)="submitEmail()">
-            <label>
-              <span>Email</span>
-              <input type="email" formControlName="email" class="field" placeholder="you@example.com" />
-            </label>
-            <label>
-              <span>Password</span>
-              <input type="password" formControlName="password" class="field" placeholder="••••••••" />
-            </label>
-            <label>
-              <span>Workspace role</span>
-              <select formControlName="role" class="field">
-                <option [value]="UserRole.PARENT">Parent / Guardian</option>
-                <option [value]="UserRole.TUTOR">Tutor</option>
-                <option [value]="UserRole.ADMIN">Admin</option>
-              </select>
-            </label>
-            <button type="submit" class="btn btn-primary full" [disabled]="emailForm.invalid || loading()">
-              {{ loading() ? 'Signing in...' : 'Sign in' }}
-            </button>
-          </form>
-        } @else {
-          <form [formGroup]="otpForm" (ngSubmit)="verifyOtp()">
-            <label>
-              <span>Workspace role (for new accounts)</span>
-              <select formControlName="role" class="field">
-                <option [value]="UserRole.PARENT">Parent / Guardian</option>
-                <option [value]="UserRole.TUTOR">Tutor</option>
-              </select>
-            </label>
-            <label>
-              <span>Mobile number (10 digits)</span>
-              <div class="inline-row">
-                <div class="phone-wrap">
-                  <span class="prefix">+91</span>
-                  <input
-                    type="tel"
-                    formControlName="phone"
-                    maxlength="10"
-                    inputmode="numeric"
-                    class="field phone-input"
-                    placeholder="9876543210"
-                    (input)="sanitizeOtpPhone($event)"
-                  />
-                </div>
-                <button type="button" class="btn btn-outline" [disabled]="loading() || otpForm.controls.phone.invalid" (click)="sendOtp()">
-                  {{ otpSent() ? 'Resend' : 'Send OTP' }}
-                </button>
-              </div>
-            </label>
-            @if (otpSent()) {
-              <label>
-                <span>6-digit OTP</span>
-                <input type="text" formControlName="otp" maxlength="6" class="field" placeholder="Enter 6-digit OTP" />
-              </label>
-              <button type="submit" class="btn btn-primary full" [disabled]="otpForm.invalid || loading()">
-                {{ loading() ? 'Verifying...' : 'Verify & Sign in' }}
-              </button>
-            }
-            <div id="recaptcha-container"></div>
-          </form>
-        }
+        <form [formGroup]="emailForm" (ngSubmit)="submitEmail()">
+          <label>
+            <span>Email</span>
+            <input type="email" formControlName="email" class="field" placeholder="you@gmail.com" />
+          </label>
+          <label>
+            <span>Password</span>
+            <input type="password" formControlName="password" class="field" placeholder="••••••••" />
+          </label>
+          <label>
+            <span>Workspace role</span>
+            <select formControlName="role" class="field">
+              <option [value]="UserRole.PARENT">Parent / Guardian</option>
+              <option [value]="UserRole.TUTOR">Tutor</option>
+              <option [value]="UserRole.ADMIN">Admin</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-primary full" [disabled]="emailForm.invalid || loading()">
+            {{ loading() ? 'Signing in...' : 'Sign in' }}
+          </button>
+        </form>
 
         <p class="footer-note muted">
           New to TutorFinder? <a routerLink="/register" class="link">Create an account</a>
