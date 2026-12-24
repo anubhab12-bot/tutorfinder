@@ -736,10 +736,19 @@ ${highlights ? `- Key highlights: ${highlights}` : ''}`;
         (b.bookedSeats ?? []).map((s) => s.parentUserId),
       ),
     );
-    const confirmedStudents = enquiries.filter(
-      (e) => e.admissionStatus === 'CONFIRMED' && bookedParentIds.has(e.parentUserId),
+    const confirmedFromChatIds = new Set(
+      enquiries
+        .filter((e) => e.admissionStatus === 'CONFIRMED')
+        .map((e) => e.parentUserId),
+    );
+    const combinedConfirmedIds = new Set([
+      ...bookedParentIds,
+      ...confirmedFromChatIds,
+    ]);
+    const confirmedStudents = combinedConfirmedIds.size;
+    const pendingEnquiries = enquiries.filter(
+      (e) => e.admissionStatus !== 'CONFIRMED' && !bookedParentIds.has(e.parentUserId),
     ).length;
-    const pendingEnquiries = enquiries.length - confirmedStudents;
 
     let totalSeats = 0;
     let filledSeats = 0;
