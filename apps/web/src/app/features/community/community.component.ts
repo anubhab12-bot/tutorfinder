@@ -329,7 +329,7 @@ import {
     </section>
   `,
   styles: `
-    .page { padding: 28px 0 48px; display: grid; gap: 16px; }
+    .page { padding-top: 28px; padding-bottom: 48px; display: grid; gap: 16px; }
     .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
     .page-head h1, .community-banner h1 { font-size: 30px; margin: 6px 0 4px; }
     .page-head p { margin: 4px 0 0; }

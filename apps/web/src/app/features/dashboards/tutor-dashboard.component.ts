@@ -58,7 +58,7 @@ import { TutorCatalogService } from '../../core/services/tutor-catalog.service';
     </section>
   `,
   styles: `
-    .page { padding: 32px 0; display: grid; gap: 20px; }
+    .page { padding-top: 32px; padding-bottom: 32px; display: grid; gap: 20px; }
     .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
     .head-actions { display: flex; gap: 10px; }
     .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }

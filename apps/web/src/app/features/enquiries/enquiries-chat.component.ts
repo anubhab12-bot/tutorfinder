@@ -327,7 +327,7 @@ const CHAT_STICKERS: ChatSticker[] = [
     </section>
   `,
   styles: `
-    .page { padding: 16px 0 36px; display: grid; gap: 12px; }
+    .page { padding-top: 16px; padding-bottom: 36px; display: grid; gap: 12px; }
     .wa-shell { display: grid; grid-template-columns: 330px minmax(0, 1fr); width: 100%; max-width: 100%; padding: 0; overflow: hidden; height: min(78vh, 660px); border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(17, 24, 39, 0.06); }
     .wa-sidebar { border-right: 1px solid var(--line); background: var(--white); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
     .wa-sidebar-head { padding: 16px; border-bottom: 1px solid var(--line); background: #faf9f6; }
@@ -409,7 +409,7 @@ const CHAT_STICKERS: ChatSticker[] = [
     .wa-send-btn { border: 0; background: var(--purple); color: #ffffff; width: 40px; height: 40px; border-radius: 50%; font-size: 15px; cursor: pointer; display: grid; place-items: center; flex-shrink: 0; }
     .wa-send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
     @media (max-width: 820px) {
-      .page { padding: 8px 10px 12px; }
+      .page { padding-top: 8px; padding-bottom: 12px; }
       .wa-shell { grid-template-columns: minmax(0, 1fr); height: calc(100vh - 96px); height: calc(100dvh - 96px); min-height: 420px; border-radius: 12px; }
       .wa-sidebar { border-right: 0; }
       .wa-chat-pane { display: none; }

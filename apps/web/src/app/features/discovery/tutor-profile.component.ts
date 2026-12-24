@@ -559,7 +559,7 @@ interface PublicTutorApiResponse {
     </section>
   `,
   styles: `
-    .page { padding: 28px 0 48px; }
+    .page { padding-top: 28px; padding-bottom: 48px; }
     .profile-grid { display: grid; grid-template-columns: 1fr 390px; gap: 22px; align-items: start; }
     .main-col, .side-col { display: grid; gap: 16px; }
     .hero-card, .section-card { padding: 24px; }
