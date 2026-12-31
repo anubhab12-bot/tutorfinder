@@ -418,7 +418,7 @@ interface TutorMetricsApiResponse {
                   <p class="muted small">No feedback submitted yet.</p>
                 } @else {
                   <div class="reviews-list">
-                    @for (rev of t.reviews; track rev.id) {
+                    @for (rev of visibleReviews(t.reviews); track rev.id) {
                       <div class="review-item">
                         <div class="review-top">
                           <strong>{{ rev.parentName }}</strong>
@@ -431,6 +431,19 @@ interface TutorMetricsApiResponse {
                       </div>
                     }
                   </div>
+                  @if (t.reviews.length > 3) {
+                    <button
+                      type="button"
+                      class="btn btn-outline see-more-btn"
+                      (click)="reviewsExpanded.set(!reviewsExpanded())"
+                    >
+                      {{
+                        reviewsExpanded()
+                          ? 'Show less'
+                          : 'See more (' + (t.reviews.length - 3) + ' more)'
+                      }}
+                    </button>
+                  }
                 }
               </article>
 
@@ -1395,6 +1408,7 @@ interface TutorMetricsApiResponse {
     .star-btn.active { color: #f59e0b; }
     .feedback-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .reviews-list { display: grid; gap: 10px; margin-top: 12px; }
+    .see-more-btn { margin-top: 10px; padding: 6px 14px; font-size: 12px; }
     .review-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 4px; }
     .review-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .review-stars { color: #f59e0b; font-size: 13px; letter-spacing: 1px; }
@@ -1590,6 +1604,7 @@ export class TutorProfileComponent {
   readonly reviewComment = signal('');
   readonly submittingReview = signal(false);
   readonly reviewStatus = signal('');
+  readonly reviewsExpanded = signal(false);
   readonly calendarMonth = signal(
     new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   );
@@ -2156,6 +2171,10 @@ export class TutorProfileComponent {
     if (Number.isNaN(d.getTime())) return '';
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  visibleReviews(reviews: TutorReviewView[]): TutorReviewView[] {
+    return this.reviewsExpanded() ? reviews : reviews.slice(0, 3);
   }
 
   submitReview(): void {
